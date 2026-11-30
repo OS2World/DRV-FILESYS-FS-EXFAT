@@ -9,6 +9,9 @@ drivers can be installed together.
 > Keep a copy of `CONFIG.SYS` and a way to edit it at boot. **Do not use it on data you cannot lose, or on a PC that
 > must not stop.**
 >
+> * **Files destroyed.** While one program wrote files and others listed the folder and read them, including the one
+>   being written, 4 of 33 files that the writer saved without an error were wrong or empty (0.2a1, virtual machine).
+>   **Until this is fixed, do not open a file that is still being copied or saved.**
 > * **System halt.** On a real PC the driver stopped the whole system (`EXFAT: No Oldest entry found!`, its disk
 >   cache) during a long write test with 0.2a1. The cause is unknown; the cache code is the same in the earlier releases.
 > * **USB: wrong data saved.** Writing to one USB drive saved wrong data and reported success, on a real PC (0.1a1 and

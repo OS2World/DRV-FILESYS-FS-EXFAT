@@ -1,7 +1,27 @@
 # Release 0.2a1 (2026-11-30), alpha
 
-Largest file: 4 GB - 1. **Serious problems are open: the driver halted a real PC, it loses disk
-space with several writes at the same time, and it saved wrong data on one USB drive** (all below).
+Largest file: 4 GB - 1. **Serious problems are open: the driver destroys files, it halted a real
+PC, it loses disk space with several writes at the same time, and it saved wrong data on one USB drive** (all below).
+
+## Open: files destroyed while they are read during writing (added 2026-11-30)
+
+Test on the released 0.2a1 build: ArcaOS 5.1.2 virtual machine with one processor, lazy writing off. One program wrote
+files of 3,158,073 bytes (97 clusters of 32 KB) one after another, in write sizes of 32 KB, 64 KB and 4 MB. At the
+same time three others listed the folder again and again and read files in it, including the one being written.
+
+* The writer got no error for the first 33 files. Writing file 34 failed when it was closed
+  (`No such file or directory`).
+* Of the 33 files, **29 were correct and 4 were not**: in two, the first 69 and 58 clusters held wrong data; two were
+  listed with their full size but reading them returned nothing (on the disk they have no first cluster).
+* **The damage is on the disk**, checked from Windows on a copy of the test disk.
+* The data had been written and was then cut off from its file: the run left 418 more clusters marked used that
+  belong to nothing, and each of them holds a correct piece of the test file. 418 is three files of 97 clusters (the
+  two empty ones and file 34) plus the 69 and 58 replaced clusters.
+* **Likely cause, not confirmed:** opening a file that is still being written makes the driver lose track of what it
+  already wrote. The earlier releases were not tested.
+
+**Until this is fixed, do not open a file on an exFAT drive while it is still being copied or saved.** This includes
+programs that read new files on their own. It is not known that this avoids every case.
 
 ## Open: system halt on a real PC (added 2026-11-30)
 
