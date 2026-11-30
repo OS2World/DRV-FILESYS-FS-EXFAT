@@ -1,5 +1,18 @@
 # 0.2a2 (not released yet)
 
+## Folder updates are now locked (being tested)
+
+A change to a folder reads a block, alters it and writes it back, and can wait for the disk in between. Nothing kept a
+second change out, so it could write an older copy of the block over the first one's work. `ModifyDirectory` now takes a
+lock (`GetDirAccess`; order: this lock, then the FAT lock). See the corrected description of the 0.2a1 problem below.
+
+With the first fix below but without this lock, a stress test (one program writing, three listing and reading) still
+failed: writing file 48 failed when it was closed, files 22 and 47, written without an error, were left empty (size 0,
+no first cluster), and file 48 was gone. The entries on disk were the ones from just after the files were created, in
+folder sectors shared with the files before them. The complete data of all three was on the disk as lost clusters. A
+program that still has a file open when its writer closes it saves that file's folder entry again when it closes it,
+which here happens while the writer is creating the next file.
+
 ## Fixed: files destroyed when a file was opened a second time
 
 Both faults are in 0.2a1 (the second part of it is described below).
@@ -19,7 +32,8 @@ Test program: `test\sharetest.c`, which runs the calls in a fixed order.
 # Release 0.2a1 (2026-11-30), alpha
 
 Largest file: 4 GB - 1. **Serious problems are open: the driver destroys files, it halted a real
-PC, it loses disk space with several writes at the same time, and it saved wrong data on one USB drive** (all below).
+PC, changes to one folder at the same time can empty or lose files and lose disk space, and it saved wrong data on one
+USB drive** (all below).
 
 ## Open: files destroyed while they are read during writing (added 2026-11-30)
 
@@ -82,13 +96,15 @@ tests were **not** run.
   The name fields came from the source for every copy, whoever made the source file. Now the new file keeps its own
   name fields and gets its own FAT chain.
 
-## Open: lost disk space with several writes at the same time
+## Open: folder updates are not locked: files emptied or lost, and lost disk space
 
-`io32test` steps 1 to 5 lose nothing. Step 6 (four threads, each creating, replacing and writing its own file) lost
-28 clusters in one run and 53 in another (the second with a build without the Windows-file fix). All content checks
-passed, and no cluster in use was found marked free. **The cause is not proven.** The suspicion is that requests share
-one buffered sector of the allocation bitmap and of the FAT, and one request replaces it before another's change has
-been written. If so, space in use could also be marked free. Not tested with 0.1a3.
+**Corrected 2026-11-30.** This section said that several writes at the same time lose disk space and that the files read
+back correctly. It is worse than that: **finished files can be left empty or disappear** (see "Folder updates are now
+locked" above). The folder code is the same in 0.2a1; the test that showed the cause used a 0.2a2 development build.
+
+What was seen with 0.2a1 and a build without the Windows-file fix: `io32test` steps 1 to 5 lose nothing. Step 6 (four
+threads, each creating, replacing and writing its own file) lost 28 clusters in one run and 53 in another. All content
+checks passed in those runs, and no cluster in use was found marked free. Not tested with 0.1a3.
 
 The copy of the test volume also had 60 lost clusters before these tests, left by earlier runs of `io32test`.
 

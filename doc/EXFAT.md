@@ -17,7 +17,9 @@ drivers can be installed together.
 > * **USB: wrong data saved.** Writing to one USB drive saved wrong data and reported success, on a real PC (0.1a1 and
 >   0.2a1) and in a virtual machine (0.1a3 and 0.2a1). That drive later refused all writes and may be faulty (not
 >   proven). A second drive got 330 test files right with 0.2a1. Compare what you write with the originals.
-> * **Several programs or threads writing at the same time can lose disk space** (open in 0.2a1).
+> * **Folder updates are not locked (open in 0.2a1).** When two changes to a folder happen at once, finished files can be
+>   left empty or disappear, and disk space is lost. One writing program is enough if others read its files. (An earlier
+>   version of this text said that only disk space was lost.)
 > * Releases before 0.2a1 also have the code behind the Windows-file bugs fixed in 0.2a1 (lost space after delete,
 >   shorten or overwrite of such files; broken copies with `DosCopy`); they were not tested on those releases.
 >

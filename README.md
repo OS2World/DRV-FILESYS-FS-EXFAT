@@ -31,10 +31,9 @@ Keep another copy of your files, and compare files you have written with the ori
 | **USB: wrong data saved.** Writing to **one** USB drive saved wrong data and reported success, on a real PC and in a virtual machine. That drive later began refusing all writes, so it may be faulty (not proven). A second drive passed on the real PC. **Compare what you write to USB with the originals.** | seen with the first drive. Second drive: 330 test files correct | seen with the first drive (virtual machine). Second drive: not tested |
 | **Files made by Windows: lost space.** Deleting, shortening or overwriting a file that Windows stored contiguously freed only part of its space. | fixed | not tested; same code |
 | **Copy within the drive (`DosCopy`).** The call reported success, but the new file's entry was wrong. Seen copying a file made by Windows: the copy could not be opened by its name, was recorded wrongly and space was lost. By the code, the wrong name details affect any such copy. | fixed | not tested; same code |
-| **Several writes at the same time: lost space.** A test with four threads lost disk space (28 and 53 clusters in two runs). The file contents read back correctly. | **open** | not tested |
+| **Folder updates are not locked: finished files emptied or gone, lost space** (corrected 2026-11-30: this said that only disk space was lost). Two changes to one folder at the same time can write an old copy over new entries. In a test, two files that had been written without an error were left empty and a third disappeared. One writing program is enough if others are reading its files. | **open.** The folder code is the same | not tested |
 
-The cause of the last one is not proven. If it is what we suspect, it could also mark space that is in use as free,
-which would damage files later; the tests have not seen that. Details of all six: [doc/CHANGES.md](doc/CHANGES.md).
+A fix for the last one is being tested and is not in any release yet. Details of all six: [doc/CHANGES.md](doc/CHANGES.md).
 
 ## Legal note (please read)
 
