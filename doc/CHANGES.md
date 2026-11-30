@@ -1,7 +1,30 @@
 # 0.2a1 (2026-11-30), alpha, source only
 
-No binary release. Largest file: 4 GB - 1. **Two serious problems are open: data damage on USB and lost disk space
-with several writes at the same time** (both below).
+No binary release. Largest file: 4 GB - 1. **Serious problems are open: the driver halted a real PC, it loses disk
+space with several writes at the same time, and it saved wrong data on one USB drive** (all below).
+
+## Open: system halt on a real PC (added 2026-11-30)
+
+0.2a1 stopped a real ArcaOS PC (kernel 14.204 SMP, several processors) with:
+
+```text
+The system detected an internal processing error at
+location ##0168:fff14d53 - 000f:00013d53.
+EXFAT: No Oldest entry found!
+```
+
+* **When:** during a test that wrote 3 MB files one after another to a USB drive; 290 files (about 0.9 GB) were
+  complete and the next one was being written. The test folder had also been listed from a second remote session now
+  and then during the run; whether that played a part is not known.
+* **What the message means:** the driver keeps a cache of disk sectors with a list in order of use. When it needed a
+  place in the full cache, the list said there was no oldest entry. The list was damaged, and the driver halts the
+  system on purpose in that case (`fStoreSector`, `src\ifs\ifscache.c`).
+* **The cause is not known.** It has been seen once and not reproduced yet. `ifscache.c` is the same in 0.1a1, 0.1a2,
+  0.1a3 and 0.2a1; the earlier releases were not run in this test.
+* **The files:** afterwards the volume was marked for repair, and Windows repaired it. All 290 completed files then
+  matched their sources. The file being written was empty, and the repair saved its first 425,984 bytes (correct) in
+  `FOUND.000`.
+
 
 ## Fixed: files made by Windows
 
@@ -31,7 +54,7 @@ been written. If so, space in use could also be marked free. Not tested with 0.1
 
 The copy of the test volume also had 60 lost clusters before these tests, left by earlier runs of `io32test`.
 
-## Known problem: data damage on USB (0.1a1, 0.1a3, 0.2a1; real hardware too)
+## Wrong data on one USB drive (0.1a1, 0.1a3, 0.2a1; real hardware too)
 
 Writing to a USB flash drive saved wrong data and reported success. The damaged places lie in the **last 7,680 bytes of
 32 KB pieces of the file** (bytes 25,088 to 32,767 of a piece).
@@ -61,11 +84,24 @@ wrong contents after a reboot. Two files that were already on the drive did not 
 0.2a1 hands large writes to the file system code in 32 KB pieces, which fits with writes of other sizes being damaged
 with it too. A result "correct" means that run passed, not that the write size is safe.
 
-**The cause is not known.** VirtualBox is not needed for it. It has been seen only over USB, with one flash drive. It
-could be this driver (the way it uses its buffers), the OS/2 USB disk software, or that drive. Not tried: another
-drive, or another file system on this one. 0.1a2 was not tested; 0.1a3 was not tested on the real PC.
+**Later the same day (2026-11-30):**
 
-**Do not use this driver to write to USB drives.**
+* **Disk write size on the first drive** (test build, real PC, each 32 KB block sent to the disk in smaller pieces):
+  with pieces of 2 KB (4 files) and 4 KB (12 files) nothing was damaged; with 6 KB, 8 KB, 12 KB, 16 KB, 24 + 8 KB and
+  32 KB all files were damaged. Copying the data into a separate, physically contiguous buffer first did not help.
+* **The first drive then began refusing all writes:** OS/2 reports it write-protected (SYS0019), and Windows shows the
+  disk as read-only and the volume as needing repair. Windows reads the same wrong data that ArcaOS did. The drive **may
+  be faulty**; this is not proven. (An original 2.9 MB file written to it by Windows was intact.)
+* **A second drive** (another make, same exFAT layout) on the same PC, with 0.2a1: **no damage in 330 files of 3 MB**
+  (about 1 GB), written one at a time in 32 KB, 64 KB, 4 KB and 4 MB pieces: 40 files of one test pattern in four
+  rounds through a USB-C adapter, then 290 files from seven different sources on the USB port the first drive had used.
+  The longer test was cut short by the system halt above. 0.1a1 and 0.1a3 were not tried with this drive.
+
+**The cause is not proven.** What is known points to the first drive, but this driver and the OS/2 USB disk software are
+not ruled out: only two drives were tried, and no other file system was tried on the first one. The test build that
+limited the write size is not part of any release.
+
+**Do not use this driver for data you cannot lose, and compare files you write to USB drives with the originals.**
 
 ## 32-bit entry points
 

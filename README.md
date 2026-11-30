@@ -11,8 +11,8 @@ without exFAT support (as Arca Noae distributes it), or on its own.
 | Field | Details |
 |---|---|
 | Version | 0.2a1 (alpha, **source only**: no binary release yet), based on the netlabs FAT32 trunk at SVN revision 384. Seek, read and write have 32-bit entry points over the 16-bit code. Last binary release: 0.1a3. |
-| Status | Loads on ArcaOS 5.1.2 (VM), formats and mounts exFAT volumes; directories, long names, copy, rename, delete, a 76 MB file and 900 files in one directory verified by MD5, CHKDSK and a host-side structure check; Windows 11 reads our volume and our driver reads what Windows wrote. Directories created by Windows (contiguous) can grow. See the warnings below. Largest file: 4 GB - 1. On real hardware only the USB write test was run, and it failed. Not tested: Linux. |
-| Tested on | ArcaOS 5.1.2 virtual machine (VirtualBox): 512 MB virtual disk (0.1a1, 2026-11-23) and exFAT USB sticks written by Windows (0.1a2 and 0.1a3, 2026-11-24; 0.1a3: 20 GB and 57 GB partitions, files up to 3.5 GB). 0.2a1: a virtual SATA disk of about 1.9 GB holding a copy of an exFAT volume written by Windows (2026-11-30). One real ArcaOS PC with a USB flash drive: write test only (2026-11-30). |
+| Status | Loads on ArcaOS 5.1.2 (VM), formats and mounts exFAT volumes; directories, long names, copy, rename, delete, a 76 MB file and 900 files in one directory verified by MD5, CHKDSK and a host-side structure check; Windows 11 reads our volume and our driver reads what Windows wrote. Directories created by Windows (contiguous) can grow. See the warnings below. Largest file: 4 GB - 1. On real hardware only USB write tests were run: wrong data on one drive; a second drive passed, but the driver then halted the PC during a long test. Not tested: Linux. |
+| Tested on | ArcaOS 5.1.2 virtual machine (VirtualBox): 512 MB virtual disk (0.1a1, 2026-11-23) and exFAT USB sticks written by Windows (0.1a2 and 0.1a3, 2026-11-24; 0.1a3: 20 GB and 57 GB partitions, files up to 3.5 GB). 0.2a1: a virtual SATA disk of about 1.9 GB holding a copy of an exFAT volume written by Windows (2026-11-30). One real ArcaOS PC with two USB flash drives: write tests only (2026-11-30). |
 | License | GNU Lesser General Public License 2.1, see [LICENSE](LICENSE) (the LGPL covers the copyright, not the exFAT patents); parts under other GPL-compatible licences are listed in `src\doc\license.txt` |
 | Authors | Henk Kelder (original FAT32.IFS, 2002 copyright given to netlabs.org), Brian Smith, KO Myung-Hun, Alfredo Fernandez Diaz, David Graser, Lars Erdmann, Valery V. Sedletski (exFAT support, FAT32.IFS 0.10); OS2World (EXFATONLY build) |
 | Original source | https://svn.netlabs.org/repos/fat32/trunk (SVN revision 384) |
@@ -20,18 +20,20 @@ without exFAT support (as Arca Noae distributes it), or on its own.
 
 ## Warnings (please read)
 
-**EXFAT.IFS is alpha software with known data and disk space bugs. Do not use it for data you cannot lose.**
+**EXFAT.IFS is alpha software that has stopped a PC, and it has known data and disk space bugs. Do not use it for data
+you cannot lose, or on a PC that must not stop.**
 Keep another copy of your files, and compare files you have written with the originals.
 
 | Problem | 0.2a1 | 0.1a3 (last binary release) |
 |---|---|---|
-| **USB: silent data damage. Seen on a real PC and in a virtual machine.** Writing to a USB flash drive saved wrong data and reported success. Cause unknown. **Do not use this driver to write to USB drives.** | **open.** Real PC: 8 of 10 test files damaged, among them writes in 64 KB pieces and one large write | **open.** Virtual machine: all files written in 32 KB pieces damaged. The real PC was tested with 0.1a1, which showed the same damage (6 of 6) |
+| **System halt (new, 2026-11-30).** On a real PC the driver stopped the whole system with `EXFAT: No Oldest entry found!` (its disk cache) while about 1 GB of test files was being written to a USB drive. Cause unknown. | **open.** Seen once | not seen or tested; the cache code is the same |
+| **USB: wrong data saved.** Writing to **one** USB drive saved wrong data and reported success, on a real PC and in a virtual machine. That drive later began refusing all writes, so it may be faulty (not proven). A second drive passed on the real PC. **Compare what you write to USB with the originals.** | seen with the first drive. Second drive: 330 test files correct | seen with the first drive (virtual machine). Second drive: not tested |
 | **Files made by Windows: lost space.** Deleting, shortening or overwriting a file that Windows stored contiguously freed only part of its space. | fixed | not tested; same code |
 | **Copy within the drive (`DosCopy`).** The call reported success, but the new file's entry was wrong. Seen copying a file made by Windows: the copy could not be opened by its name, was recorded wrongly and space was lost. By the code, the wrong name details affect any such copy. | fixed | not tested; same code |
 | **Several writes at the same time: lost space.** A test with four threads lost disk space (28 and 53 clusters in two runs). The file contents read back correctly. | **open** | not tested |
 
 The cause of the last one is not proven. If it is what we suspect, it could also mark space that is in use as free,
-which would damage files later; the tests have not seen that. Details of all four: [doc/CHANGES.md](doc/CHANGES.md).
+which would damage files later; the tests have not seen that. Details of all five: [doc/CHANGES.md](doc/CHANGES.md).
 
 ## Legal note (please read)
 
@@ -111,7 +113,7 @@ are described in `src\doc\fat32.txt`. Failure message form: `EXFAT: EXFAT.IFS co
 
 ## Known issues / open points
 
-* Tested on virtual disks and USB sticks in a VM, and with Windows 11 mounting the volume (both directions). Not tested with Linux. On real hardware only a USB write test was run, and it showed data damage (see the warnings). Files up to 3.5 GB were tested.
+* Tested on virtual disks and USB sticks in a VM, and with Windows 11 mounting the volume (both directions). Not tested with Linux. On real hardware only USB write tests were run (see the warnings: a system halt, and wrong data with one drive). Files up to 3.5 GB were tested.
 * `CHKDSK` (`exfatchk`) can report 0 free clusters on a volume whose FAT holds stale chains for free clusters (seen on a stick formatted by another device); the driver counts free space from the bitmap and is not affected. Not fixed.
 * `FORMAT` says "The new type of file system is FAT32" although it makes an exFAT volume (wrong message text only).
 * `DosSetFileSizeL` does not clear the added area; it holds old disk data until written (OS/2 does not promise zeros).
