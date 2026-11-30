@@ -5,11 +5,13 @@ files up to 4 GB - 1; see Limits). It mounts **only exFAT**. FAT12/FAT16/FAT32 v
 drivers can be installed together.
 
 > **Alpha, with known bugs.** Tested only in a VirtualBox virtual machine (ArcaOS 5.1.2) and by exchanging disks with
-> Windows 11. **Not tested on real hardware, with Linux, or as a swap or boot volume.** Keep a copy of `CONFIG.SYS` and
+> Windows 11. **On real hardware only a USB write test was run, and it showed data damage. Not tested with Linux, or as a
+> swap or boot volume.** Keep a copy of `CONFIG.SYS` and
 > a way to edit it at boot. **Do not use it on data you cannot lose.**
 >
-> * **USB: silent data damage.** On a test system with a USB flash drive passed into the virtual machine, 32 KB writes
->   saved wrong data and reported success (seen with 0.1a3 and 0.2a1 test builds; cause unknown).
+> * **USB: silent data damage. Do not write to USB drives with this driver.** Writes to a USB flash drive saved wrong
+>   data and reported success, on a real ArcaOS PC (0.1a1 and 0.2a1) and in a virtual machine (0.1a3 and 0.2a1). With
+>   0.2a1, any large write can be affected. The cause is unknown.
 > * **Several programs or threads writing at the same time can lose disk space** (open in 0.2a1).
 > * 0.2a1 is source only. The 0.1a3 binary also has the code behind the Windows-file bugs fixed in 0.2a1
 >   (lost space after delete, shorten or overwrite of such files; broken copies with `DosCopy`); they were not tested
@@ -93,7 +95,7 @@ The full description of the shared options is in the upstream manual `src\doc\fa
 
 ## Known issues
 
-* Alpha: tested only in a virtual machine and with Windows 11. Not tested with real cards or readers, Linux, or as
+* Alpha: tested in a virtual machine, with Windows 11, and (USB writing only) on one real PC. Not tested with memory cards or readers, Linux, or as
   swap/boot volume. With 0.2a1, only files of a few MB were tested (0.1a3: up to 3.5 GB).
 * The USB and parallel-write problems above.
 * After a crash or power loss the volume is flagged dirty and the driver refuses to open its files and directories

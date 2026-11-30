@@ -31,23 +31,41 @@ been written. If so, space in use could also be marked free. Not tested with 0.1
 
 The copy of the test volume also had 60 lost clusters before these tests, left by earlier runs of `io32test`.
 
-## Known problem: data damage on USB (also in 0.1a3)
+## Known problem: data damage on USB (0.1a1, 0.1a3, 0.2a1; real hardware too)
 
-On an ArcaOS 5.1.2 virtual machine with a USB flash drive passed through by VirtualBox, writes in 32 KB pieces saved
-wrong data and still reported success: in each damaged 32 KB piece the last 7,680 bytes held old data. The damage was
-read back identically by Windows, so it was on the drive.
+Writing to a USB flash drive saved wrong data and reported success. The damaged places lie in the **last 7,680 bytes of
+32 KB pieces of the file** (bytes 25,088 to 32,767 of a piece).
 
-* **0.1a3, the released version, does this** (6 of 6 runs with 32 KB pieces). The 0.2a1 test builds do it too. 0.2a1
-  splits large writes into 32 KB pieces, so a single large write, which came through 0.1a3 intact (6 of 6), was also
-  damaged.
+**On a real PC** (ArcaOS on a laptop with several processors, no virtual machine; added 2026-11-30). A 3 MB test file
+was written ten times; all files were compared by MD5 after all writes were done. One flash drive, about 2 GB.
+
+| Written in pieces of | 0.1a1 | 0.2a1 |
+|---|---|---|
+| 32 KB (6 files) | 6 damaged | 5 damaged |
+| 64 KB (2 files) | 0 damaged | 2 damaged |
+| 4 KB (1 file) | correct | correct |
+| 4 MB: the whole file in one write (1 file) | correct | damaged |
+
+In the six damaged files examined byte by byte (two of 0.1a1, four of 0.2a1) every damaged place was inside bytes
+25,088 to 32,767 of a 32 KB piece; the longest was 7,680 bytes. The files written with 0.1a1 read back with the same
+wrong contents after a reboot. Two files that were already on the drive did not change.
+
+**In the virtual machine** (ArcaOS 5.1.2 in VirtualBox, USB drive passed through):
+
+* **0.1a3, the last binary release, does this** (6 of 6 runs with 32 KB pieces; 64 KB, 4 KB and one large write were
+  correct). 0.2a1 test builds do it too. Windows read the same wrong data from the drive, so it was written there.
 * The same writes to a virtual SATA disk with an exact copy of the same exFAT volume (same partition start, size,
   cluster size and contents) were correct with 0.1a3 (also after a reboot) and with 0.2a1.
 * A check in a 0.2a1 test build showed the driver's transfer buffer still correct after `FS_WRITE` returned.
-* **The cause is not known.** The USB route is part of it; it could be the OS/2 USB disk software, VirtualBox's USB
-  pass-through, that drive, or how this driver's buffers behave there. Not tried: another drive, another file system
-  on that drive, a real computer. 0.1a1 and 0.1a2 were not tested.
 
-**Do not use this driver for important data on USB.**
+0.2a1 hands large writes to the file system code in 32 KB pieces, which fits with writes of other sizes being damaged
+with it too. A result "correct" means that run passed, not that the write size is safe.
+
+**The cause is not known.** VirtualBox is not needed for it. It has been seen only over USB, with one flash drive. It
+could be this driver (the way it uses its buffers), the OS/2 USB disk software, or that drive. Not tried: another
+drive, or another file system on this one. 0.1a2 was not tested; 0.1a3 was not tested on the real PC.
+
+**Do not use this driver to write to USB drives.**
 
 ## 32-bit entry points
 
@@ -87,8 +105,8 @@ A volume that was not shut down cleanly stays flagged dirty, and the driver then
 directories (SYS0627). Seen here after `SETBM /f` followed by switching the virtual machine off. Repairing such a
 volume with this driver's `CHKDSK` was not tested.
 
-Not tested: files over 4 GB, several processors, real hardware, `CHKDSK` and Windows `chkdsk` on this build, removing a
-directory that Windows made larger than one cluster.
+Not tested in these runs: files over 4 GB, several processors, real hardware (see the USB test above), `CHKDSK` and
+Windows `chkdsk` on this build, removing a directory that Windows made larger than one cluster.
 
 # Investigated after 0.1a3 (2026-11-24, not released)
 
