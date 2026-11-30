@@ -2859,11 +2859,10 @@ APIRET rc = 0;
 
    //pKernThunkStackTo32 = (ULONG)pfn;
 
-   if (f32Parms.fLargeFiles)
-      {
-      // Support for files > 2 GB
-      FS_ATTRIBUTE |= FSA_LARGEFILE;
-      }
+   // The module exports FS32_ATTRIBUTE (32-bit seeks and file I/O): the kernel passes 64-bit file positions, so
+   // large file support is always on.  /largefiles is still accepted and changes nothing.
+   f32Parms.fLargeFiles = TRUE;
+   FS_ATTRIBUTE |= FSA_LARGEFILE;
 
 #ifdef EXFAT
    //if (f32Parms.fFat || f32Parms.fExFat)
@@ -8317,6 +8316,11 @@ static PBYTE pYieldFlag = NULL;
 USHORT MY_PROBEBUF(USHORT usOperation, char far * pData, USHORT cbData)
 {
     USHORT rc;
+
+    /* the transfer buffers of the 32-bit entry points are the driver's own (ifs32.c): the 32-bit code copies
+       between them and the program's buffer */
+    if (Ifs32OwnsBuffer(pData))
+        return 0;
     rc = DevHelp_VerifyAccess(SELECTOROF(pData),
                                 cbData,
                                 OFFSETOF(pData),

@@ -6,3 +6,4 @@ src/include/ver.h
 *.vdi
 *.vhd
 *.vdi.bak
+test/*.exe

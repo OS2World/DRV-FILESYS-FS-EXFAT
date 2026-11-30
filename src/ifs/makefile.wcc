@@ -39,6 +39,9 @@ OBJS=$(PROJ_BLD)$(%SEP)fat32a.obj &
      $(PROJ_BLD)$(%SEP)ifsattr.obj &
      $(PROJ_BLD)$(%SEP)ifsfile.obj &
      $(PROJ_BLD)$(%SEP)ifsfil32.obj &
+     $(PROJ_BLD)$(%SEP)ifs32.obj &
+     $(PROJ_BLD)$(%SEP)ifs32c.obj &
+     $(PROJ_BLD)$(%SEP)thunk32.obj &
      $(PROJ_BLD)$(%SEP)ifslog.obj &
      $(PROJ_BLD)$(%SEP)ifscache.obj &
      $(PROJ_BLD)$(%SEP)ifsswap.obj &
@@ -135,13 +138,12 @@ $(PROJ_BLD)$(%SEP)exfat.ols: $(OBJS) makefile.wcc ..$(%SEP)makefile.mk
     FS_ATTRIBUTE, &
     FS_NAME, &
 #    FS_MPSAFEFLAGS2
-    FS32_CHGFILEPTR, &
-    FS32_CHGFILEPTRL, &
-    FS32_READ, &
-    FS32_READFILEATCACHE, &
-    FS32_RETURNFILECACHE, &
-    FS32_WRITE
-    # FS32_ATTRIBUTE = FS_ATTRIBUTE
+    FS32_CHGFILEPTRL=_FS32_CHGFILEPTRL, &
+    FS32_READ=_FS32_READ, &
+    FS32_WRITE=_FS32_WRITE, &
+    FS32_READFILEATCACHE=_FS32_READFILEATCACHE, &
+    FS32_RETURNFILECACHE=_FS32_RETURNFILECACHE, &
+    FS32_ATTRIBUTE=FS_ATTRIBUTE
  @%append $@ IMPORT &
     FSH_SEGALLOC FSHELPER.1, &
     FSH_SEGFREE FSHELPER.2, &
@@ -213,10 +215,26 @@ $(PROJ_BLD)$(%SEP)exfat.ols: $(OBJS) makefile.wcc ..$(%SEP)makefile.mk
     DOSPUTMESSAGE DOSCALLS.383, &
     DOSEXECPGM DOSCALLS.144, &
     Dos32FlatDS DOSCALLS.370, &
+    Dos32FlatCS DOSCALLS.369, &
+    KernThunkStackTo16 KEE.40, &
+    KernThunkStackTo32 KEE.41, &
+    _KernCopyIn KEE.50, &
+    _KernCopyOut KEE.51, &
+    _KernSelToFlat KEE.66, &
     _TKSSBase MVDM.2
 #    KernThunkStackTo16 KEE.40, &
 #    KernThunkStackTo32 KEE.41
  @%append $@ @$[@
+
+# the 16-bit helpers of the 32-bit entry points: ow32_down must be in the segment _TEXT (thunk32.asm calls it near)
+$(PROJ_BLD)$(%SEP)ifs32.obj: ifs32.c ifs32io.h
+ @echo CC       $^.
+ @$(CC) $(COPT) -nt=_TEXT -fr=$^*.err -fo=$^@ ifs32.c
+
+# the 32-bit entry points: flat model, system linkage (cdecl), no C library, constants in the code segment
+$(PROJ_BLD)$(%SEP)ifs32c.obj: ifs32c.c ifs32io.h
+ @echo CC       $^.
+ @wcc386 -bt=os2 -3 -mf -ecc -s -zl -zc -zq -wx -nt=_TEXT32 -nc=CODE -nd=C32 -fr=$^*.err -fo=$^@ ifs32c.c
 
 $(PROJ_BLD)$(%SEP)ifsfil32.obj: ifsfil32.c
  @echo CC       $^.

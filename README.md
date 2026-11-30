@@ -10,13 +10,20 @@ without exFAT support (as Arca Noae distributes it), or on its own.
 
 | Field | Details |
 |---|---|
-| Version | 0.1a3 (third alpha), based on the netlabs FAT32 trunk at SVN revision 384 |
+| Version | 0.2a1 (in progress, not released: 32-bit entry points for seek, read and write over the 16-bit code), based on the netlabs FAT32 trunk at SVN revision 384. Last release: 0.1a3. The table below describes 0.1a3; for 0.2a1 see the changes. |
 | Status | Loads on ArcaOS 5.1.2 (VM), formats and mounts exFAT volumes; directories, long names, copy, rename, delete, a 76 MB file and 900 files in one directory verified by MD5, CHKDSK and a host-side structure check; Windows 11 reads our volume and our driver reads what Windows wrote. Directories created by Windows (contiguous) can grow. Not tested: real hardware, Linux, files over 2 GB. |
 | Tested on | ArcaOS 5.1.2 virtual machine (VirtualBox): 512 MB virtual disk (0.1a1, 2026-11-23) and exFAT USB sticks written by Windows (0.1a2 and 0.1a3, 2026-11-24; 0.1a3: 20 GB and 57 GB partitions, files up to 3.5 GB). No real hardware. |
 | License | GNU Lesser General Public License 2.1, see [LICENSE](LICENSE) (the LGPL covers the copyright, not the exFAT patents); parts under other GPL-compatible licences are listed in `src\doc\license.txt` |
 | Authors | Henk Kelder (original FAT32.IFS, 2002 copyright given to netlabs.org), Brian Smith, KO Myung-Hun, Alfredo Fernandez Diaz, David Graser, Lars Erdmann, Valery V. Sedletski (exFAT support, FAT32.IFS 0.10); OS2World (EXFATONLY build) |
 | Original source | https://svn.netlabs.org/repos/fat32/trunk (SVN revision 384) |
 | Build tools | Open Watcom 2.0 and the OS/2 Toolkit 4.5; build with `compile_wat.cmd` |
+
+## Warning: possible data damage on USB (0.1a3 and 0.2a1)
+
+On a test system (ArcaOS in VirtualBox with a USB flash drive passed through), writes in 32 KB pieces sometimes saved
+wrong data while reporting success; Windows read the same wrong data from the drive. The same test on a virtual SATA
+disk was correct. The cause is not known yet. **Do not use this driver for important data on USB,** and compare files
+you have written with trusted originals. Details: [doc/CHANGES.md](doc/CHANGES.md).
 
 ## Legal note (please read)
 

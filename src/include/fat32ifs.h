@@ -461,6 +461,7 @@ IMPORT USHORT Translate2Win(PSZ pszName, PUSHORT puniName, USHORT usLen);
 IMPORT VOID   Translate2OS2(PUSHORT puniName, PSZ pszName, USHORT usLen);
 IMPORT BOOL   TranslateInit(BYTE rgTrans[], USHORT usSize);
 IMPORT USHORT MY_PROBEBUF(USHORT usOperation, char far * pData, USHORT cbData);
+int Ifs32OwnsBuffer(char far * p);
 IMPORT POPENINFO GetOpenInfo(struct sffsd far * psffsd);
 IMPORT PSHOPENINFO GetSH( PSZ pszFileName, POPENINFO pOpenInfo);
 IMPORT BOOL ReleaseSH(POPENINFO pOI);

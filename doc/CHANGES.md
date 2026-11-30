@@ -1,3 +1,45 @@
+# 0.2a1 (in progress, not released)
+
+## Known problem: data damage on USB (also in 0.1a3)
+
+On an ArcaOS 5.1.2 virtual machine with a USB flash drive passed through by VirtualBox, writes in 32 KB pieces saved
+wrong data and still reported success: in each damaged 32 KB piece the last 7,680 bytes held old data. The damage was
+read back identically by Windows, so it was on the drive.
+
+* **0.1a3, the released version, does this** (6 of 6 runs with 32 KB pieces). The 0.2a1 test builds do it too. 0.2a1
+  splits large writes into 32 KB pieces, so a single large write, which came through 0.1a3 intact (6 of 6), was also
+  damaged.
+* The same writes to a virtual SATA disk with an exact copy of the same exFAT volume (same partition start, size,
+  cluster size and contents) were correct with 0.1a3 (also after a reboot) and with 0.2a1.
+* A check in a 0.2a1 test build showed the driver's transfer buffer still correct after `FS_WRITE` returned.
+* **The cause is not known.** The USB route is part of it; it could be the OS/2 USB disk software, VirtualBox's USB
+  pass-through, that drive, or how this driver's buffers behave there. Not tried: another drive, another file system
+  on that drive, a real computer. 0.1a1 and 0.1a2 were not tested.
+
+**Do not use this driver for important data on USB.**
+
+## 32-bit entry points
+
+* The module now exports `FS32_ATTRIBUTE`, so the kernel does seeks and file I/O through 32-bit entry points with flat
+  pointers and 64-bit offsets: `FS32_CHGFILEPTRL`, `FS32_READ`, `FS32_WRITE` (and the two cache entries, which answer
+  "not supported"). All other entry points are the 16-bit ones as before.
+* The 32-bit functions (`ifs32c.c`) do not reimplement the file system: they go down to the existing 16-bit `FS_READ`,
+  `FS_WRITE` and `FS_CHGFILEPTRL` (`thunk32.asm`, `ifs32.c`). Each request has its own 16-bit transfer block with
+  copies of the open file structures and 32 KB of data; larger requests are done in pieces. Only the bytes the 16-bit
+  code changed are written back to the kernel's structures.
+* `MY_PROBEBUF` accepts the transfer blocks (they are the driver's own memory).
+* Large file support is always on (the 32-bit entries get 64-bit positions); `/largefiles` is accepted and changes
+  nothing. **The largest file is still 4 GB - 1** (the limits of 0.1a3 in the 16-bit code are unchanged).
+* New test program `test\io32test.c` (built with `test\compile_io32.cmd`): writes and reads of many sizes, seeks,
+  buffers above 512 MB, four threads.
+
+## Tested
+
+ArcaOS 5.1.2 in VirtualBox, one virtual processor, the virtual SATA disk described above (about 1.9 GB): all six steps
+of `io32test`, before and after a reboot; 3 MB files written in 32 KB (6 times), 64 KB (twice) and 4 KB pieces and
+compared byte for byte; two such files compared again after a reboot; a program started from the exFAT drive.
+Not tested: files over 4 GB, several processors, real hardware.
+
 # Investigated after 0.1a3 (2026-11-24, not released)
 
 Can the 16-bit driver seek past 4 GB by adding 32-bit entry points? Tried in a scratch copy, ArcaOS kernel 14.204 SMP, VM only.

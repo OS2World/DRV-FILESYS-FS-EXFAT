@@ -1,3 +1,13 @@
+# Provenance of the 32-bit entry points (0.2a1, 2026-11)
+
+| File | Origin |
+|---|---|
+| `src\ifs\thunk32.asm` | `kit\down.asm` of OW32DK 0.20 (OS2World, BSD 3-clause; the notice is in the file), unchanged apart from the added header and line ends |
+| `src\ifs\ifs32.c`, `ifs32c.c`, `ifs32io.h`, `test\io32test.c` | new, OS2World 2026, under the license of this project. The names, the argument lists of the `FS32_*` entries, the use of `FS32_ATTRIBUTE` and the offsets in the open file structure come from our own file system sample of OW32DK (`samples\ifs`, BSD 3-clause), where they were confirmed on the virtual machine |
+| KEE functions (`KernThunkStackTo16/32`, `KernSelToFlat`, `KernCopyIn`, `KernCopyOut`) and `Dos32FlatCS/DS` | ordinals and use as recorded in the provenance file of OW32DK |
+
+No IBM DDK source or header was used for these files.
+
 # Provenance of the clean-room headers (2026-11-23)
 
 Replaces the IBM DDK-derived headers `fsd.h`, `fsh.h`, `devhelp.h`, `strat2.h`, `devhdr.h`, `devcmd.h`
