@@ -1,6 +1,6 @@
-# 0.2a1 (2026-11-30), alpha, source only
+# Release 0.2a1 (2026-11-30), alpha
 
-No binary release. Largest file: 4 GB - 1. **Serious problems are open: the driver halted a real PC, it loses disk
+Largest file: 4 GB - 1. **Serious problems are open: the driver halted a real PC, it loses disk
 space with several writes at the same time, and it saved wrong data on one USB drive** (all below).
 
 ## Open: system halt on a real PC (added 2026-11-30)
@@ -75,7 +75,7 @@ wrong contents after a reboot. Two files that were already on the drive did not 
 
 **In the virtual machine** (ArcaOS 5.1.2 in VirtualBox, USB drive passed through):
 
-* **0.1a3, the last binary release, does this** (6 of 6 runs with 32 KB pieces; 64 KB, 4 KB and one large write were
+* **0.1a3 does this** (6 of 6 runs with 32 KB pieces; 64 KB, 4 KB and one large write were
   correct). 0.2a1 test builds do it too. Windows read the same wrong data from the drive, so it was written there.
 * The same writes to a virtual SATA disk with an exact copy of the same exFAT volume (same partition start, size,
   cluster size and contents) were correct with 0.1a3 (also after a reboot) and with 0.2a1.

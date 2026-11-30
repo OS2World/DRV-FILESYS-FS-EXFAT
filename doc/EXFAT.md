@@ -15,9 +15,8 @@ drivers can be installed together.
 >   0.2a1) and in a virtual machine (0.1a3 and 0.2a1). That drive later refused all writes and may be faulty (not
 >   proven). A second drive got 330 test files right with 0.2a1. Compare what you write with the originals.
 > * **Several programs or threads writing at the same time can lose disk space** (open in 0.2a1).
-> * 0.2a1 is source only. The 0.1a3 binary also has the code behind the Windows-file bugs fixed in 0.2a1
->   (lost space after delete, shorten or overwrite of such files; broken copies with `DosCopy`); they were not tested
->   on 0.1a3.
+> * Releases before 0.2a1 also have the code behind the Windows-file bugs fixed in 0.2a1 (lost space after delete,
+>   shorten or overwrite of such files; broken copies with `DosCopy`); they were not tested on those releases.
 >
 > Details: `CHANGES.md`.
 
