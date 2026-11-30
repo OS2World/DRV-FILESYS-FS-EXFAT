@@ -18,6 +18,7 @@
 PRIVATE volatile PSHOPENINFO pGlobSH = NULL;
 
 PRIVATE VOID ResetAllCurrents(PVOLINFO pVolInfo, POPENINFO pOI);
+PRIVATE VOID SyncSize(struct sffsi far * psffsi, POPENINFO pOI);
 
 ULONG PositionToOffset(PVOLINFO pVolInfo, POPENINFO pOpenInfo, LONGLONG llOffset);
 
@@ -67,6 +68,8 @@ PSHOPENINFO pDirSHInfo = NULL;
 USHORT   usIOMode;
 ULONGLONG size;
 USHORT rc;
+BOOL     fShared = FALSE;       /* the file is open already: the shared record is newer than the disk */
+BOOL     fSharedNoFat = FALSE;
 
    _asm push es;
 
@@ -273,10 +276,19 @@ USHORT rc;
 
          if (f32Parms.fMessageActive & LOG_FS)
             Message("File has been previously opened!");
-         if (ulCluster != pOpenInfo->pSHInfo->ulStartCluster)
-            Message("ulCluster with this open and the previous one are not the same!");
-         //ulCluster    = pOpenInfo->pSHInfo->ulStartCluster;
          //pDirEntry->bAttr = pOpenInfo->pSHInfo->bAttr;
+         }
+
+      /*
+         The directory entry is written when a file is saved, so for a file that is open it can be old. Taking its
+         values again would cut off what was written since: a first cluster of 0 for a new file, or the contiguous
+         flag of a file that has a FAT chain by now.
+      */
+      if (pOpenInfo->pSHInfo->fLoaded && ulCluster != pVolInfo->ulFatEof)
+         {
+         fShared = TRUE;
+         ulCluster = pOpenInfo->pSHInfo->ulStartCluster;
+         fSharedNoFat = (BOOL)(pOpenInfo->pSHInfo->fNoFatChain & 1);
          }
 
       if (ulCluster == pVolInfo->ulFatEof)
@@ -318,7 +330,8 @@ USHORT rc;
                goto FS_OPENCREATEEXIT;
                }
 
-            pOpenInfo->pSHInfo->fNoFatChain = pDirEntryStream->u.Stream.bNoFatChain;
+            if (!fShared)
+               pOpenInfo->pSHInfo->fNoFatChain = pDirEntryStream->u.Stream.bNoFatChain;
             }
 #endif
 
@@ -687,11 +700,19 @@ USHORT rc;
 #endif
 
          if (ulCluster)
+            {
 #ifdef EXFAT
-            DeleteFileClusters(pVolInfo, ulCluster, pDirOldStream);
+            if (!fShared || pVolInfo->bFatType != FAT_TYPE_EXFAT)
+               DeleteFileClusters(pVolInfo, ulCluster, pDirOldStream);
+            else if (fSharedNoFat)
+               DeleteContiguous(pVolInfo, ulCluster, pOpenInfo->pSHInfo->ulLastCluster - ulCluster + 1);
+            else
+               DeleteFatChain(pVolInfo, ulCluster);
 #else
             DeleteFatChain(pVolInfo, ulCluster);
 #endif
+            }
+         pOpenInfo->pSHInfo->ulStartCluster = 0;
          pOpenInfo->pSHInfo->ulLastCluster = pVolInfo->ulFatEof;
          ResetAllCurrents(pVolInfo, pOpenInfo);
          ulCluster = 0;
@@ -933,28 +954,27 @@ USHORT rc;
          }
 #endif
 
-      if (pOpenInfo->pSHInfo->sOpenCount == 1)
+      if (!pOpenInfo->pSHInfo->fLoaded || *pAction == FILE_CREATED)
          {
 #ifdef EXFAT
          PDIRENTRY1 pDirEntry1 = (PDIRENTRY1)pDirEntry;
 #endif
-         pOpenInfo->pSHInfo->ulLastCluster = GetLastCluster(pVolInfo, ulCluster, pDirEntryStream);
-#ifdef EXFAT
-         if (pVolInfo->bFatType < FAT_TYPE_EXFAT)
-#endif
-            pOpenInfo->pSHInfo->bAttr = pDirEntry->bAttr;
-#ifdef EXFAT
-         else
-            pOpenInfo->pSHInfo->bAttr = (BYTE)pDirEntry1->u.File.usFileAttr;
-#endif
-         }
+         ULONG ulLast = GetLastCluster(pVolInfo, ulCluster, pDirEntryStream);
 
-      pOpenInfo->pSHInfo->ulDirCluster = ulDirCluster;
-      pOpenInfo->pSHInfo->ulStartCluster = ulCluster;
-      if (ulCluster)
-         pOpenInfo->ulCurCluster = ulCluster;
-      else
-         pOpenInfo->ulCurCluster = pVolInfo->ulFatEof;
+         /* GetLastCluster can wait for the disk: another open may have finished meanwhile, and written */
+         if (!pOpenInfo->pSHInfo->fLoaded || *pAction == FILE_CREATED)
+            {
+            pOpenInfo->pSHInfo->ulLastCluster = ulLast;
+#ifdef EXFAT
+            if (pVolInfo->bFatType < FAT_TYPE_EXFAT)
+#endif
+               pOpenInfo->pSHInfo->bAttr = pDirEntry->bAttr;
+#ifdef EXFAT
+            else
+               pOpenInfo->pSHInfo->bAttr = (BYTE)pDirEntry1->u.File.usFileAttr;
+#endif
+            }
+         }
 
       pOpenInfo->ulCurBlock = 0;
 
@@ -977,6 +997,23 @@ USHORT rc;
          psffsi->sfi_DOSattr = (UCHAR)pDirEntry1->u.File.usFileAttr;
          }
 #endif
+      if (!pOpenInfo->pSHInfo->fLoaded || *pAction != FILE_EXISTED)
+         {
+         pOpenInfo->pSHInfo->ulDirCluster = ulDirCluster;
+         pOpenInfo->pSHInfo->ulStartCluster = ulCluster;
+         pOpenInfo->pSHInfo->ullSize = size;
+         pOpenInfo->pSHInfo->fLoaded = TRUE;
+         }
+      else
+         {
+         ulCluster = pOpenInfo->pSHInfo->ulStartCluster;
+         size = pOpenInfo->pSHInfo->ullSize;
+         }
+
+      if (ulCluster)
+         pOpenInfo->ulCurCluster = ulCluster;
+      else
+         pOpenInfo->ulCurCluster = pVolInfo->ulFatEof;
       free(szLongName);
       }
    else /* OPEN_FLAGS_DASD */
@@ -1188,6 +1225,29 @@ USHORT rc;
    return TRUE;
 }
 
+/******************************************************************
+* Every open of a file has its own sffsi, and the size in it is not
+* updated when the file is changed through another open. Give it the
+* size of the file before it is used.
+******************************************************************/
+VOID SyncSize(struct sffsi far * psffsi, POPENINFO pOI)
+{
+   if (!pOI || !pOI->pSHInfo || !pOI->pSHInfo->fLoaded)     /* a disk opened as a whole has no shared record */
+      return;
+
+#ifdef INCL_LONGLONG
+   psffsi->sfi_size = SFI_SIZE32(pOI->pSHInfo->ullSize);
+
+   if (f32Parms.fLargeFiles)
+      psffsi->sfi_sizel = pOI->pSHInfo->ullSize;
+#else
+   psffsi->sfi_size = pOI->pSHInfo->ullSize.ulLo;
+
+   if (f32Parms.fLargeFiles)
+      iAssign(&psffsi->sfi_sizel, *(PLONGLONG)&pOI->pSHInfo->ullSize);
+#endif
+}
+
 VOID ResetAllCurrents(PVOLINFO pVolInfo, POPENINFO pOI)
 {
 PSHOPENINFO pSH = pOI->pSHInfo;
@@ -1312,6 +1372,8 @@ ULONGLONG size;
    usBytesRead = 0;
    *pLen = 0;
    pbCluster = NULL;
+
+   SyncSize(psffsi, pOpenInfo);
 
 #ifdef INCL_LONGLONG
    size = (ULONGLONG)psffsi->sfi_size;
@@ -1933,6 +1995,8 @@ ULONGLONG size;
    usBytesWritten = 0;
    *pLen = 0;
    pbCluster = NULL;
+
+   SyncSize(psffsi, pOpenInfo);
 
 #ifdef INCL_LONGLONG
    size = (ULONGLONG)psffsi->sfi_size;
@@ -2775,6 +2839,8 @@ USHORT rc;
 
    pOpenInfo = GetOpenInfo(psffsd);
 
+   SyncSize(psffsi, pOpenInfo);
+
 #ifdef INCL_LONGLONG
    size = (ULONGLONG)psffsi->sfi_size;
    pos  = (LONGLONG)psffsi->sfi_position;
@@ -3067,6 +3133,9 @@ USHORT rc;
             rc = 0;
             goto FS_COMMITEXIT;
             }
+
+         if (pOpenInfo->pSHInfo->fLoaded)
+            size = pOpenInfo->pSHInfo->ullSize;
 
          pszFile = strrchr(pOpenInfo->pSHInfo->szFileName, '\\');
          if (!pszFile)
@@ -3370,6 +3439,8 @@ ULONG ulClusterCount;
 ULONG ulCluster, ulNextCluster;
 ULONGLONG size;
 
+   SyncSize(psffsi, pOpenInfo);
+
 #ifdef INCL_LONGLONG
    size = (ULONGLONG)psffsi->sfi_size;
 
@@ -3414,6 +3485,7 @@ ULONGLONG size;
          }
 
       ResetAllCurrents(pVolInfo, pOpenInfo);
+      pOpenInfo->pSHInfo->ullSize = ullLen;
 
 #ifdef INCL_LONGLONG
       psffsi->sfi_size = SFI_SIZE32(ullLen);
@@ -3562,6 +3634,8 @@ ULONGLONG size;
          }
       }
 
+   pOpenInfo->pSHInfo->ullSize = ullLen;
+
 #ifdef INCL_LONGLONG
    psffsi->sfi_size = SFI_SIZE32(ullLen);
 
@@ -3602,6 +3676,8 @@ ULONGLONG size;
    _asm push es;
 
    pOpenInfo = GetOpenInfo(psffsd);
+
+   SyncSize(psffsi, pOpenInfo);
 
 #ifdef INCL_LONGLONG
    size = (ULONGLONG)psffsi->sfi_size;

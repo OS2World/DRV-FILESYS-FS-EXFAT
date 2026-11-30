@@ -1,3 +1,21 @@
+# 0.2a2 (not released yet)
+
+## Fixed: files destroyed when a file was opened a second time
+
+Both faults are in 0.2a1 (the second part of it is described below).
+
+* **A second open reloaded the file from its folder entry.** The entry is only written when a file is saved, so it is
+  old while the file is being written. The first cluster, the contiguous (`NoFatChain`) flag and the size were taken
+  from it again, for all opens of the file. A writer then lost the connection to what it had written: wrong clusters at
+  the start of the file, or a file with a size and no data. Replacing a file that was open could free the wrong space.
+  Now a file that is already open keeps what the driver knows about it (`FS_OPENCREATE`).
+* **Every open had its own idea of the size.** A change through one open did not reach the others. A second writing
+  handle that rewrote the first 100 bytes of a 128 KB file cut the file to 100 bytes; "seek to the end" and a size
+  query through it said 0; the open that saved last could write an old size. The size is now kept with the file and used
+  by read, write, seek, set size, file information and save (`SyncSize`).
+
+Test program: `test\sharetest.c`, which runs the calls in a fixed order.
+
 # Release 0.2a1 (2026-11-30), alpha
 
 Largest file: 4 GB - 1. **Serious problems are open: the driver destroys files, it halted a real

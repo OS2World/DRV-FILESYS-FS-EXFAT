@@ -217,6 +217,8 @@ PVOID  pNext;
 PVOID  pChild;
 BOOL   fLock;
 BOOL   fNoFatChain;
+BYTE      fLoaded;          /* the values above and ullSize describe the open file; later opens must not reload them */
+ULONGLONG ullSize;          /* current size of the file; the directory entry gets it when the file is saved */
 } SHOPENINFO, *PSHOPENINFO;
 #pragma pack()
 
