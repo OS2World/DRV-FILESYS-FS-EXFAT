@@ -410,6 +410,8 @@ IMPORT void *gdtAlloc(ULONG tSize, BOOL fSwap);
 IMPORT void *ldtAlloc(ULONG tSize);
 IMPORT void freeseg(void *p);
 
+IMPORT USHORT GetDirAccess(PSZ pszName);
+IMPORT VOID   ReleaseDir(VOID);
 IMPORT USHORT ModifyDirectory(PVOLINFO pVolInfo, ULONG ulDirCluster,
                               PSHOPENINFO pDirSHInfo, USHORT usMode,
                               PDIRENTRY pOld, PDIRENTRY pNew,

@@ -26,6 +26,10 @@ ULONG TailSetOffset1(PDIRENTRY1 pBlock, ULONG ulSize);
 USHORT GetFreeEntries(PDIRENTRY pDirBlock, ULONG ulSize);
 USHORT GetFreeEntries1(PDIRENTRY1 pDirBlock, ULONG ulSize);
 USHORT DBCSStrlen( const PSZ pszStr );
+static USHORT ModifyDirectory0(PVOLINFO pVolInfo, ULONG ulDirCluster, PSHOPENINFO pDirSHInfo,
+                       USHORT usMode, PDIRENTRY pOld, PDIRENTRY pNew,
+                       PDIRENTRY1 pStreamOld, PDIRENTRY1 pStreamNew,
+                       PSZ pszLongNameOld, PSZ pszLongNameNew, USHORT usIOMode);
 
 
 /******************************************************************
@@ -282,7 +286,8 @@ USHORT     rc;
    pStreamNew->u.Stream.bNoFatChain = 0;
    pStreamNew->u.Stream.bAllocPossible = 1;
 
-   rc = ModifyDirectory(pVolInfo, ulParent, pParentSH, MODIFY_DIR_UPDATE,
+   /* the caller (ModifyDirectory) holds the directory lock */
+   rc = ModifyDirectory0(pVolInfo, ulParent, pParentSH, MODIFY_DIR_UPDATE,
       (PDIRENTRY)pOld, (PDIRENTRY)pNew, pStreamOld, pStreamNew, pszName, pszName, 0);
 
    free(pszCopy);
@@ -1369,10 +1374,6 @@ USHORT NameHash(USHORT *pszFilename, int NameLen)
 }
 
 
-static USHORT ModifyDirectory0(PVOLINFO pVolInfo, ULONG ulDirCluster, PSHOPENINFO pDirSHInfo,
-                       USHORT usMode, PDIRENTRY pOld, PDIRENTRY pNew,
-                       PDIRENTRY1 pStreamOld, PDIRENTRY1 pStreamNew,
-                       PSZ pszLongNameOld, PSZ pszLongNameNew, USHORT usIOMode);
 
 USHORT ModifyDirectory(PVOLINFO pVolInfo, ULONG ulDirCluster, PSHOPENINFO pDirSHInfo,
                        USHORT usMode, PDIRENTRY pOld, PDIRENTRY pNew,
@@ -1380,6 +1381,10 @@ USHORT ModifyDirectory(PVOLINFO pVolInfo, ULONG ulDirCluster, PSHOPENINFO pDirSH
                        PSZ pszLongNameOld, PSZ pszLongNameNew, USHORT usIOMode)
 {
 USHORT rc;
+
+   rc = GetDirAccess("ModifyDirectory");
+   if (rc)
+      return rc;
 
 #ifdef EXFAT
    pVolInfo->fDirGrew = FALSE;
@@ -1395,6 +1400,7 @@ USHORT rc;
       rc = GrowDirParentUpdate(pVolInfo, ulGrew);
       }
 #endif
+   ReleaseDir();
    return rc;
 }
 

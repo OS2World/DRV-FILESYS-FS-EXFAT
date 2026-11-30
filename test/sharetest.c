@@ -1,5 +1,6 @@
 /* sharetest.c - a file opened a second time while it is being written (exFAT).
    sharetest <folder> [existing contiguous file, made by another system]
+   sharetest -replace <existing file>    replace it through a second handle while it is open (it ends up 5000 bytes)
    Every case runs the OS/2 calls in a fixed order, then reads the file again and compares every byte.
    It writes into <folder> and, with the second argument, appends 192 KB to that file: use a test disk only.
    Build: gcc -Zomf -O1 -Wall -o sharetest.exe sharetest.c
@@ -134,6 +135,18 @@ int main(int argc, char **argv)
     want = malloc(cap);
     got = malloc(cap);
     if (!want || !got) return 2;
+    if (argc == 3 && !strcmp(argv[1], "-replace")) {
+        sprintf(path, "%s", argv[2]);
+        for (i = 0; i < cap; i++) want[i] = pat(i, 12);
+        failed = 0;
+        r = openr();
+        w = openw(); put(w, 0, 5000);
+        shut(w, "close the replacing handle"); shut(r, "close reader");
+        verify(5000);
+        end("L", "an existing file replaced while a reader has it open");
+        return passed == run ? 0 : 1;
+    }
+
     DosCreateDir((PCSZ)argv[1], NULL);
 
     begin(argv[1], "a", 1);

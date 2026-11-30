@@ -35,6 +35,7 @@ PUBLIC VOID _cdecl InitMessage(PSZ pszMessage,...);
 static BYTE szDiskLocked[]="The disk is in use or locked by another process.\r\n";
 static BYTE rgValidChars[]="01234567890 ABCDEFGHIJKLMNOPQRSTUVWXYZ!#$%&'()-_@^`{}~";
 static ULONG ulSemRWFat = 0UL;
+static ULONG ulSemRWDir = 0UL;
 static SEL sGlob = 0;
 static SEL sLoc = 0;
 
@@ -8390,6 +8391,28 @@ USHORT rc;
       return rc;
       }
    return 0;
+}
+
+/*
+   One change of directory entries at a time. A change reads a directory block, alters it and writes it back, and can
+   wait for the disk in between. Without this lock, requests of other threads in the same directory wrote their old
+   copy of the block over it: a file's new entry disappeared, and when the file was replaced later, the clusters it
+   had were not freed (an entry could also come back that points to clusters already used again).
+   Order: this lock first, then the FAT lock (GetFatAccess); never the other way round.
+*/
+USHORT GetDirAccess(PSZ pszName)
+{
+USHORT rc;
+
+   rc = SemRequest(&ulSemRWDir, TO_INFINITE, pszName);
+   if (rc)
+      Message("ERROR: GetDirAccess failed for %s, rc = %d", pszName, rc);
+   return rc;
+}
+
+VOID ReleaseDir(VOID)
+{
+   FSH_SEMCLEAR(&ulSemRWDir);
 }
 
 VOID ReleaseFat(PVOLINFO pVolInfo)
