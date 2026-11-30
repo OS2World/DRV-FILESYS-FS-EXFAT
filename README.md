@@ -10,20 +10,28 @@ without exFAT support (as Arca Noae distributes it), or on its own.
 
 | Field | Details |
 |---|---|
-| Version | 0.2a1 (in progress, not released: 32-bit entry points for seek, read and write over the 16-bit code), based on the netlabs FAT32 trunk at SVN revision 384. Last release: 0.1a3. The table below describes 0.1a3; for 0.2a1 see the changes. |
-| Status | Loads on ArcaOS 5.1.2 (VM), formats and mounts exFAT volumes; directories, long names, copy, rename, delete, a 76 MB file and 900 files in one directory verified by MD5, CHKDSK and a host-side structure check; Windows 11 reads our volume and our driver reads what Windows wrote. Directories created by Windows (contiguous) can grow. Not tested: real hardware, Linux, files over 2 GB. |
-| Tested on | ArcaOS 5.1.2 virtual machine (VirtualBox): 512 MB virtual disk (0.1a1, 2026-11-23) and exFAT USB sticks written by Windows (0.1a2 and 0.1a3, 2026-11-24; 0.1a3: 20 GB and 57 GB partitions, files up to 3.5 GB). No real hardware. |
+| Version | 0.2a1 (alpha, **source only**: no binary release yet), based on the netlabs FAT32 trunk at SVN revision 384. Seek, read and write have 32-bit entry points over the 16-bit code. Last binary release: 0.1a3. |
+| Status | Loads on ArcaOS 5.1.2 (VM), formats and mounts exFAT volumes; directories, long names, copy, rename, delete, a 76 MB file and 900 files in one directory verified by MD5, CHKDSK and a host-side structure check; Windows 11 reads our volume and our driver reads what Windows wrote. Directories created by Windows (contiguous) can grow. See the warnings below. Largest file: 4 GB - 1. Not tested: real hardware, Linux, several processors. |
+| Tested on | ArcaOS 5.1.2 virtual machine (VirtualBox): 512 MB virtual disk (0.1a1, 2026-11-23) and exFAT USB sticks written by Windows (0.1a2 and 0.1a3, 2026-11-24; 0.1a3: 20 GB and 57 GB partitions, files up to 3.5 GB). 0.2a1: a virtual SATA disk of about 1.9 GB holding a copy of an exFAT volume written by Windows (2026-11-30). No real hardware. |
 | License | GNU Lesser General Public License 2.1, see [LICENSE](LICENSE) (the LGPL covers the copyright, not the exFAT patents); parts under other GPL-compatible licences are listed in `src\doc\license.txt` |
 | Authors | Henk Kelder (original FAT32.IFS, 2002 copyright given to netlabs.org), Brian Smith, KO Myung-Hun, Alfredo Fernandez Diaz, David Graser, Lars Erdmann, Valery V. Sedletski (exFAT support, FAT32.IFS 0.10); OS2World (EXFATONLY build) |
 | Original source | https://svn.netlabs.org/repos/fat32/trunk (SVN revision 384) |
 | Build tools | Open Watcom 2.0 and the OS/2 Toolkit 4.5; build with `compile_wat.cmd` |
 
-## Warning: possible data damage on USB (0.1a3 and 0.2a1)
+## Warnings (please read)
 
-On a test system (ArcaOS in VirtualBox with a USB flash drive passed through), writes in 32 KB pieces sometimes saved
-wrong data while reporting success; Windows read the same wrong data from the drive. The same test on a virtual SATA
-disk was correct. The cause is not known yet. **Do not use this driver for important data on USB,** and compare files
-you have written with trusted originals. Details: [doc/CHANGES.md](doc/CHANGES.md).
+**EXFAT.IFS is alpha software with known data and disk space bugs. Do not use it for data you cannot lose.**
+Keep another copy of your files, and compare files you have written with the originals.
+
+| Problem | 0.2a1 | 0.1a3 (last binary release) |
+|---|---|---|
+| **USB: silent data damage.** On a test system (ArcaOS in VirtualBox, USB flash drive passed through), writes in 32 KB pieces saved wrong data and reported success; Windows read the same wrong data. A virtual SATA disk was correct. Cause unknown. **Do not use it for important data on USB.** | open (seen with test builds) | **seen** |
+| **Files made by Windows: lost space.** Deleting, shortening or overwriting a file that Windows stored contiguously freed only part of its space. | fixed | not tested; same code |
+| **Copy within the drive (`DosCopy`).** The call reported success, but the new file's entry was wrong. Seen copying a file made by Windows: the copy could not be opened by its name, was recorded wrongly and space was lost. By the code, the wrong name details affect any such copy. | fixed | not tested; same code |
+| **Several writes at the same time: lost space.** A test with four threads lost disk space (28 and 53 clusters in two runs). The file contents read back correctly. | **open** | not tested |
+
+The cause of the last one is not proven. If it is what we suspect, it could also mark space that is in use as free,
+which would damage files later; the tests have not seen that. Details of all four: [doc/CHANGES.md](doc/CHANGES.md).
 
 ## Legal note (please read)
 

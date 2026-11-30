@@ -730,7 +730,7 @@ PSHOPENINFO pSHInfo = NULL;
    if (rc)
       goto FS_RMDIREXIT;
 
-   DeleteFatChain(pVolInfo, ulCluster);
+   DeleteFileClusters(pVolInfo, ulCluster, pStreamEntry);
 
 FS_RMDIREXIT:
    if (pDirEntry)

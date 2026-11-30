@@ -544,7 +544,7 @@ PSZ      szDstLongName = NULL;
       if (rc)
          goto FS_COPYEXIT;
 
-      if (!DeleteFatChain(pVolInfo, ulDstCluster))
+      if (!DeleteFileClusters(pVolInfo, ulDstCluster, pTarStreamEntry))
          {
          rc = ERROR_FILE_NOT_FOUND;
          goto FS_COPYEXIT;
@@ -631,6 +631,19 @@ PSZ      szDstLongName = NULL;
          AssignUL(&pDirStreamEntry->u.Stream.ullDataLen, 0);
 #endif
          }
+      }
+#endif
+#ifdef EXFAT
+   if (pVolInfo->bFatType == FAT_TYPE_EXFAT)
+      {
+      /* The entries are copies of the source's. What belongs to the NAME of the new file was set when its entry was
+         inserted (pTarEntry, pTarStreamEntry); the copy has a FAT chain of its own, as long as the valid data. */
+      pDirEntry1->u.File.bSecondaryCount = pTarEntry1->u.File.bSecondaryCount;
+      pDirStreamEntry->u.Stream.bNameLen = pTarStreamEntry->u.Stream.bNameLen;
+      pDirStreamEntry->u.Stream.usNameHash = pTarStreamEntry->u.Stream.usNameHash;
+      pDirStreamEntry->u.Stream.bAllocPossible = 1;
+      pDirStreamEntry->u.Stream.bNoFatChain = 0;
+      pDirStreamEntry->u.Stream.ullDataLen = pDirStreamEntry->u.Stream.ullValidDataLen;
       }
 #endif
    /*
@@ -909,7 +922,7 @@ PSZ      szLongName = NULL;
       goto FS_DELETEEXIT;
 
    if (ulCluster)
-      DeleteFatChain(pVolInfo, ulCluster);
+      DeleteFileClusters(pVolInfo, ulCluster, pDirEntryStream);
    rc = 0;
 
 
@@ -7679,6 +7692,87 @@ USHORT rc;
    return TRUE;
 }
 
+#ifdef EXFAT
+/*
+   exFAT: free a contiguous run of clusters. A file with the NoFatChain flag (Windows stores most files this way) has
+   no chain in the FAT: its FAT entries are zero or left over from earlier use, so DeleteFatChain must not follow them
+   (it freed one cluster only, and left-over entries could lead into another file). Only the allocation bitmap counts.
+*/
+BOOL DeleteContiguous(PVOLINFO pVolInfo, ULONG ulFirst, ULONG ulCount)
+{
+ULONG ulCluster;
+ULONG ulBmpSector;
+ULONG ulFreed = 0;
+
+   if (!ulCount)
+      return TRUE;
+
+   if (ulFirst < 2 || ulFirst >= pVolInfo->ulTotalClusters + 2 ||
+       ulCount > pVolInfo->ulTotalClusters + 2 - ulFirst)
+      {
+      Message("DeleteContiguous: bad run (cluster %lu, %lu clusters)", ulFirst, ulCount);
+      return FALSE;
+      }
+
+   if (GetFatAccess(pVolInfo, "DeleteContiguous"))
+      return FALSE;
+   ulBmpSector = GetAllocBitmapSec(pVolInfo, ulFirst);
+   ReadBmpSector(pVolInfo, ulBmpSector);
+   ReleaseFat(pVolInfo);
+
+   for (ulCluster = ulFirst; ulCluster < ulFirst + ulCount; ulCluster++)
+      {
+#ifdef CALL_YIELD
+      Yield();
+#endif
+      if (GetFatAccess(pVolInfo, "DeleteContiguous"))
+         return FALSE;
+      ulBmpSector = GetAllocBitmapSec(pVolInfo, ulCluster);
+      if (ulBmpSector != pVolInfo->ulCurBmpSector)
+         {
+         if (WriteBmpSector(pVolInfo, pVolInfo->ulCurBmpSector))
+            {
+            ReleaseFat(pVolInfo);
+            return FALSE;
+            }
+         ReadBmpSector(pVolInfo, ulBmpSector);
+         }
+      SetBmpEntry(pVolInfo, ulCluster, 0);
+      ReleaseFat(pVolInfo);
+      ulFreed++;
+      }
+
+   if (GetFatAccess(pVolInfo, "DeleteContiguous"))
+      return FALSE;
+   if (WriteBmpSector(pVolInfo, pVolInfo->ulCurBmpSector))
+      {
+      ReleaseFat(pVolInfo);
+      return FALSE;
+      }
+   ReleaseFat(pVolInfo);
+
+   pVolInfo->pBootFSInfo->ulFreeClusters += ulFreed;
+   return TRUE;
+}
+#endif
+
+/* free the clusters of a file or directory, given its directory entry as it is on the disk */
+BOOL DeleteFileClusters(PVOLINFO pVolInfo, ULONG ulCluster, PDIRENTRY1 pStreamEntry)
+{
+#ifdef EXFAT
+   if (ulCluster && pVolInfo->bFatType == FAT_TYPE_EXFAT && pStreamEntry &&
+       (pStreamEntry->u.Stream.bNoFatChain & 1))
+      {
+      /* the allocated length, which can be longer than the valid length */
+      ULONGLONG ullLen = pStreamEntry->u.Stream.ullDataLen;
+
+      return DeleteContiguous(pVolInfo, ulCluster,
+         (ULONG)(ullLen / pVolInfo->ulClusterSize) + (ullLen % pVolInfo->ulClusterSize ? 1 : 0));
+      }
+#endif
+   return DeleteFatChain(pVolInfo, ulCluster);
+}
+
 ULONG SeekToCluster(PVOLINFO pVolInfo, PSHOPENINFO pSHInfo, ULONG ulCluster, LONGLONG llPosition)
 {
 ULONG  ulSector = 0;
@@ -7846,7 +7940,9 @@ ULONG  tStart = GetCurTime();
       return 1340;
       }
 
-   *pulNew = MakeFatChain(pVolInfo, pSHInfo, pVolInfo->ulFatEof, ulCount, NULL);
+   /* pSHInfo describes the source (which can be a contiguous file without a FAT chain). The new clusters always get a
+      FAT chain, so they are allocated and followed without it. */
+   *pulNew = MakeFatChain(pVolInfo, NULL, pVolInfo->ulFatEof, ulCount, NULL);
    if (*pulNew == pVolInfo->ulFatEof)
       {
       free(pbCluster);
@@ -7880,7 +7976,7 @@ ULONG  tStart = GetCurTime();
          ulCluster = pVolInfo->ulFatEof;
       if (ulCluster == pVolInfo->ulFatEof)
          break;
-      ulNext2 = GetNextCluster(pVolInfo, pSHInfo, ulNext);
+      ulNext2 = GetNextCluster(pVolInfo, NULL, ulNext);
       if (ulNext2 == pVolInfo->ulFatEof)
          ulNext2 = SetNextCluster(pVolInfo, ulNext, FAT_ASSIGN_NEW); //// should we pass pSHInfo to it too?
       ulNext = ulNext2;

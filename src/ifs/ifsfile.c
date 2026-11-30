@@ -658,7 +658,9 @@ USHORT rc;
             AssignUL(&pDirEntryStream->u.Stream.ullDataLen, 0);
 #endif
             pDirEntryStream->u.Stream.bAllocPossible = 1;
-            pDirEntryStream->u.Stream.bNoFatChain = (BYTE)pOpenInfo->pSHInfo->fNoFatChain;
+            /* all clusters are freed below (from pDirOldStream); new ones get a FAT chain */
+            pOpenInfo->pSHInfo->fNoFatChain = 0;
+            pDirEntryStream->u.Stream.bNoFatChain = 0;
             }
 #endif
 
@@ -685,7 +687,11 @@ USHORT rc;
 #endif
 
          if (ulCluster)
+#ifdef EXFAT
+            DeleteFileClusters(pVolInfo, ulCluster, pDirOldStream);
+#else
             DeleteFatChain(pVolInfo, ulCluster);
+#endif
          pOpenInfo->pSHInfo->ulLastCluster = pVolInfo->ulFatEof;
          ResetAllCurrents(pVolInfo, pOpenInfo);
          ulCluster = 0;
@@ -3393,7 +3399,16 @@ ULONGLONG size;
       {
       if (pOpenInfo->pSHInfo->ulStartCluster)
          {
-         DeleteFatChain(pVolInfo, pOpenInfo->pSHInfo->ulStartCluster);
+#ifdef EXFAT
+         if (pVolInfo->bFatType == FAT_TYPE_EXFAT && (pOpenInfo->pSHInfo->fNoFatChain & 1))
+            DeleteContiguous(pVolInfo, pOpenInfo->pSHInfo->ulStartCluster,
+               pOpenInfo->pSHInfo->ulLastCluster - pOpenInfo->pSHInfo->ulStartCluster + 1);
+         else
+#endif
+            DeleteFatChain(pVolInfo, pOpenInfo->pSHInfo->ulStartCluster);
+#ifdef EXFAT
+         pOpenInfo->pSHInfo->fNoFatChain = 0;     /* what the file gets next has a FAT chain */
+#endif
          pOpenInfo->pSHInfo->ulStartCluster = 0L;
          pOpenInfo->pSHInfo->ulLastCluster = pVolInfo->ulFatEof;
          }
@@ -3475,11 +3490,22 @@ ULONGLONG size;
       if (ulCluster == pVolInfo->ulFatEof)
          return ERROR_SECTOR_NOT_FOUND;
 
-      ulNextCluster = GetNextCluster(pVolInfo, pOpenInfo->pSHInfo, ulCluster);
-      if (ulNextCluster != pVolInfo->ulFatEof)
+#ifdef EXFAT
+      if (pVolInfo->bFatType == FAT_TYPE_EXFAT && (pOpenInfo->pSHInfo->fNoFatChain & 1))
          {
-         SetNextCluster( pVolInfo, ulCluster, pVolInfo->ulFatEof);
-         DeleteFatChain(pVolInfo, ulNextCluster);
+         /* contiguous: free the tail of the run; the file stays contiguous */
+         if (ulCluster < pOpenInfo->pSHInfo->ulLastCluster)
+            DeleteContiguous(pVolInfo, ulCluster + 1, pOpenInfo->pSHInfo->ulLastCluster - ulCluster);
+         }
+      else
+#endif
+         {
+         ulNextCluster = GetNextCluster(pVolInfo, pOpenInfo->pSHInfo, ulCluster);
+         if (ulNextCluster != pVolInfo->ulFatEof)
+            {
+            SetNextCluster( pVolInfo, ulCluster, pVolInfo->ulFatEof);
+            DeleteFatChain(pVolInfo, ulNextCluster);
+            }
          }
       pOpenInfo->pSHInfo->ulLastCluster = ulCluster;
 

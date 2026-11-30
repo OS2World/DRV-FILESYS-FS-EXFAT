@@ -417,6 +417,10 @@ IMPORT USHORT MakeDirEntry(PVOLINFO pVolInfo, ULONG ulDirCluster, PSHOPENINFO pD
 IMPORT USHORT MakeShortName(PVOLINFO pVolInfo, ULONG ulDirCluster, ULONG ulDirEntry, PSZ pszLongName, PSZ pszShortName);
 IMPORT USHORT MakeLongName1(PVOLINFO pVolInfo, ULONG ulDirCluster, PSHOPENINFO pDirSHInfo, PSZ pszLongName, PSZ pszLongName2);
 IMPORT BOOL   DeleteFatChain(PVOLINFO pVolInfo, ULONG ulCluster);
+#ifdef EXFAT
+IMPORT BOOL   DeleteContiguous(PVOLINFO pVolInfo, ULONG ulFirst, ULONG ulCount);
+#endif
+IMPORT BOOL   DeleteFileClusters(PVOLINFO pVolInfo, ULONG ulCluster, PDIRENTRY1 pStreamEntry);
 IMPORT BYTE   GetVFATCheckSum(PDIRENTRY pDir);
 IMPORT USHORT usHeapInit(VOID);
 IMPORT ULONG MakeFatChain(PVOLINFO pVolInfo, PSHOPENINFO pSHInfo, ULONG ulPrevCluster, ULONG ulClustersRequested, PULONG pulLast);

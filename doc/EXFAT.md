@@ -1,12 +1,21 @@
-# EXFAT.IFS 0.1a3 - user guide
+# EXFAT.IFS 0.2a1 - user guide
 
 EXFAT.IFS lets OS/2 and ArcaOS use exFAT volumes (SDXC cards, USB sticks and external disks formatted as exFAT,
-files over 4 GB). It mounts **only exFAT**. FAT12/FAT16/FAT32 volumes are left to the normal FAT32.IFS, and the two
+files up to 4 GB - 1; see Limits). It mounts **only exFAT**. FAT12/FAT16/FAT32 volumes are left to the normal FAT32.IFS, and the two
 drivers can be installed together.
 
-> **Alpha.** Tested on ArcaOS 5.1.2 in a VirtualBox virtual machine, with a 512 MB virtual disk, and by exchanging the
-> disk with Windows 11 in both directions. **Not tested on real hardware, with Linux, or as a
-> swap or boot volume.** Keep a copy of `CONFIG.SYS` and a way to edit it at boot. Do not use it on data you cannot lose.
+> **Alpha, with known bugs.** Tested only in a VirtualBox virtual machine (ArcaOS 5.1.2) and by exchanging disks with
+> Windows 11. **Not tested on real hardware, with Linux, or as a swap or boot volume.** Keep a copy of `CONFIG.SYS` and
+> a way to edit it at boot. **Do not use it on data you cannot lose.**
+>
+> * **USB: silent data damage.** On a test system with a USB flash drive passed into the virtual machine, 32 KB writes
+>   saved wrong data and reported success (seen with 0.1a3 and 0.2a1 test builds; cause unknown).
+> * **Several programs or threads writing at the same time can lose disk space** (open in 0.2a1).
+> * 0.2a1 is source only. The 0.1a3 binary also has the code behind the Windows-file bugs fixed in 0.2a1
+>   (lost space after delete, shorten or overwrite of such files; broken copies with `DosCopy`); they were not tested
+>   on 0.1a3.
+>
+> Details: `CHANGES.md`.
 
 > **Legal note.** exFAT is a Microsoft file system and is covered by Microsoft patents. This is why Arca Noae ships
 > FAT32.IFS without exFAT. The source code is LGPL, which does not give a patent licence. You are responsible for
@@ -58,7 +67,7 @@ warnings), every line starts with `EXFAT: `, failures read `EXFAT: EXFAT.IFS cou
 | `/h` | put the cache in high memory |
 | `/rasectors:<n>` | read-ahead sectors |
 | `/eas`, `/eas2` | extended attribute handling (see `src\doc\fat32.txt`) |
-| `/largefiles` | largest file 4 GB - 1 instead of 2 GB - 1 (see Limits) |
+| `/largefiles` | accepted, no effect: large file support is always on since 0.2a1 (see Limits) |
 | `/monitor` | trace to the OS/2 trace buffer (diagnostics) |
 | `/autocheck:<drives>` | check these drives at boot |
 
@@ -66,9 +75,9 @@ The full description of the shared options is in the upstream manual `src\doc\fa
 
 ## Limits
 
-* **File size: 2 GB - 1, or 4 GB - 1 with `/largefiles`.** The OS/2 kernel gives a 16-bit file system driver only 32-bit seek
-  offsets, whatever the file system allows (exFAT: 16 EB). The driver therefore refuses to create or grow a file past the limit
-  (error 87, "invalid parameter"). A 32-bit driver would be needed for more. Details: `CHANGES.md`, release 0.1a3.
+* **File size: 4 GB - 1.** exFAT itself allows far bigger files. 0.2a1 has 32-bit entry points that receive 64-bit
+  positions, but the file system code below them is not ready for files of 4 GB and more, so the driver refuses to create
+  or grow one (error 87, "invalid parameter"). Do not use it with files of 4 GB or more that another system made.
 * **A partition table is required.** A removable disk without one (the exFAT boot sector in sector 0) is not offered to the driver.
   Use Disk Management or `diskpart` (`create partition primary`) in Windows; Explorer's "Format" keeps a disk partition-less.
 
@@ -80,11 +89,18 @@ The full description of the shared options is in the upstream manual `src\doc\fa
   file system at mount time.
 * Directories that Windows made contiguous (flag "NoFatChain") are converted to a normal cluster chain when they must grow,
   and the length in the parent directory entry is kept up to date.
+* Contiguous files made by Windows are freed by their length when they are deleted, shortened or replaced (0.2a1).
 
 ## Known issues
 
 * Alpha: tested only in a virtual machine and with Windows 11. Not tested with real cards or readers, Linux, or as
-  swap/boot volume. Files up to 3.5 GB were tested.
+  swap/boot volume. With 0.2a1, only files of a few MB were tested (0.1a3: up to 3.5 GB).
+* The USB and parallel-write problems above.
+* After a crash or power loss the volume is flagged dirty and the driver refuses to open its files and directories
+  (SYS0627). Repair with this driver's `CHKDSK` was not tested.
+* From reading the code, not tested: Windows can give a file more space than the data written to it. The driver works
+  with the length of the written data, so changing such a file may lose the extra space.
+* Removing a directory that Windows made larger than one cluster was fixed with the file bugs in 0.2a1 but not tested.
 * An insert that fails halfway (for example disk full) can leave a dangling directory entry or unreleased clusters
   (upstream behaviour).
 * Messages of `FORMAT` and `CHKDSK` come from the OS/2 message file and speak of the "FAT" file system in general.

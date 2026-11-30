@@ -1,4 +1,35 @@
-# 0.2a1 (in progress, not released)
+# 0.2a1 (2026-11-30), alpha, source only
+
+No binary release. Largest file: 4 GB - 1. **Two serious problems are open: data damage on USB and lost disk space
+with several writes at the same time** (both below).
+
+## Fixed: files made by Windows
+
+Windows stores most files contiguously and sets the `NoFatChain` flag: such a file has no chain in the FAT. Only reading
+and growing handled this. Found by reading the code and then confirmed on the virtual machine with 0.2a1 builds without
+the fix, using a 2.9 MB file (89 clusters) written by Windows. The code concerned is the same in 0.1a3, where these
+tests were **not** run.
+
+* **Delete and overwrite** freed one cluster and lost the other 88. **Shortening** to 4 clusters freed one more and lost
+  84. The code followed the empty FAT chain. (Left-over FAT entries could lead it into another file's clusters; the test
+  volume had none, so that was not seen.) Now the run of clusters is freed in the allocation bitmap (`DeleteContiguous`,
+  `DeleteFileClusters`), for delete, a replaced copy target, open with truncate, `DosSetFileSize` and remove directory.
+  A file that loses all its clusters gets a normal FAT chain for what it receives next.
+* **Copy within the volume (`DosCopy`, `FS_COPY`)** returned success, but: the new entry took the **name length, name
+  checksum and entry count of the source**, so the file could not be opened by its name; it was marked contiguous
+  although its clusters were scattered, so reading it as recorded would return other data; and 88 clusters were lost.
+  The name fields came from the source for every copy, whoever made the source file. Now the new file keeps its own
+  name fields and gets its own FAT chain.
+
+## Open: lost disk space with several writes at the same time
+
+`io32test` steps 1 to 5 lose nothing. Step 6 (four threads, each creating, replacing and writing its own file) lost
+28 clusters in one run and 53 in another (the second with a build without the Windows-file fix). All content checks
+passed, and no cluster in use was found marked free. **The cause is not proven.** The suspicion is that requests share
+one buffered sector of the allocation bitmap and of the FAT, and one request replaces it before another's change has
+been written. If so, space in use could also be marked free. Not tested with 0.1a3.
+
+The copy of the test volume also had 60 lost clusters before these tests, left by earlier runs of `io32test`.
 
 ## Known problem: data damage on USB (also in 0.1a3)
 
@@ -30,15 +61,34 @@ read back identically by Windows, so it was on the drive.
 * `MY_PROBEBUF` accepts the transfer blocks (they are the driver's own memory).
 * Large file support is always on (the 32-bit entries get 64-bit positions); `/largefiles` is accepted and changes
   nothing. **The largest file is still 4 GB - 1** (the limits of 0.1a3 in the 16-bit code are unchanged).
-* New test program `test\io32test.c` (built with `test\compile_io32.cmd`): writes and reads of many sizes, seeks,
-  buffers above 512 MB, four threads.
+* New test programs (built with `test\compile_io32.cmd`): `test\io32test.c` (writes and reads of many sizes, seeks,
+  buffers above 512 MB, four threads) and `test\wfile.c` (one operation per run: `DosCopy`, set size, replace,
+  delete).
 
 ## Tested
 
-ArcaOS 5.1.2 in VirtualBox, one virtual processor, the virtual SATA disk described above (about 1.9 GB): all six steps
+First the 32-bit entry points, before the Windows-file fix: ArcaOS 5.1.2 in VirtualBox, one virtual processor, the virtual SATA disk described above (about 1.9 GB): all six steps
 of `io32test`, before and after a reboot; 3 MB files written in 32 KB (6 times), 64 KB (twice) and 4 KB pieces and
 compared byte for byte; two such files compared again after a reboot; a program started from the exFAT drive.
-Not tested: files over 4 GB, several processors, real hardware.
+
+Windows-file tests with the fix (same volume, restored before each group; after each group the data were flushed, the
+machine powered off and the disk image checked from Windows with a script based on `test\exfat_verify.py`, extended to
+count lost clusters): delete; shorten; overwrite; `DosCopy` of the Windows file and of a chained file to new names (one
+longer than the source's) and of a small file onto the Windows file; shorten to 0 and write 3 MB; append and shorten
+back. Contents were compared by MD5 where there was something to compare. In every group the number of lost clusters
+stayed at the 60 the volume started with, no cluster in use was marked free, and no name checksum was wrong.
+
+Repeated on the final code (with the fix): 3 MB files written in 32 KB (6 times), 64 KB (twice) and 4 KB pieces and
+compared byte for byte, and a program run from the exFAT drive; then, from the restored volume, steps 1 to 5 of
+`io32test`, a reboot (`SETBM /B`), two files written before it compared byte for byte, and all six steps of `io32test`.
+All content checks passed.
+
+A volume that was not shut down cleanly stays flagged dirty, and the driver then refuses to open its files and
+directories (SYS0627). Seen here after `SETBM /f` followed by switching the virtual machine off. Repairing such a
+volume with this driver's `CHKDSK` was not tested.
+
+Not tested: files over 4 GB, several processors, real hardware, `CHKDSK` and Windows `chkdsk` on this build, removing a
+directory that Windows made larger than one cluster.
 
 # Investigated after 0.1a3 (2026-11-24, not released)
 
