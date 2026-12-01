@@ -1,6 +1,29 @@
-# 0.2a2 (not released yet)
+# Release 0.2a2 (2026-11-30), alpha
 
-## Folder updates are now locked (being tested)
+Fixes two ways 0.2a1 destroyed files. **Still open: saving a file can fail (below), the system halt, and the wrong data
+on one USB drive** (both described under 0.2a1).
+
+## Open: saving a file can fail
+
+In the second of three stress runs of the released build (one program writing 120 files of 3,158,073 bytes, three listing
+the folder and reading files), closing file 115 failed: `No such file or directory`. The file was not in the folder, and
+97 clusters (one file) were newly lost. The other 114 files were correct before and after a reboot. The other two runs
+wrote all 120 files correctly. The same message ended the failed runs of 0.2a1 and of the build without the folder lock.
+**The cause is not known**; the folder was reused for the next run, so its entry was not examined.
+
+## Tests of the released build
+
+ArcaOS 5.1.2 virtual machine, one processor, lazy writing off, 2026-11-30.
+
+* Stress test: 3 runs, 2 passed with all 120 files correct, 1 failed as above.
+* Writes from four threads (`io32test` step 6), 3 runs: contents correct, no new lost clusters.
+* `test\sharetest.c`: the 10 cases that need no existing file passed.
+* `io32test` steps 1 to 5 and 7 files written with `dd`: passed, no new lost clusters.
+* Not run with this build: the case that appends to a file made by Windows and the other tests on such files. The build
+  before the folder lock passed copying and shortening a 2.9 MB file made by Windows, appending to such files, and
+  replacing a small one while it was open. Deleting a large one was not repeated for either build.
+
+## Fixed: folder updates are locked
 
 A change to a folder reads a block, alters it and writes it back, and can wait for the disk in between. Nothing kept a
 second change out, so it could write an older copy of the block over the first one's work. `ModifyDirectory` now takes a
@@ -35,7 +58,7 @@ Largest file: 4 GB - 1. **Serious problems are open: the driver destroys files, 
 PC, changes to one folder at the same time can empty or lose files and lose disk space, and it saved wrong data on one
 USB drive** (all below).
 
-## Open: files destroyed while they are read during writing (added 2026-11-30)
+## Files destroyed while they are read during writing (added 2026-11-30; fixed in 0.2a2)
 
 Test on the released 0.2a1 build: ArcaOS 5.1.2 virtual machine with one processor, lazy writing off. One program wrote
 files of 3,158,073 bytes (97 clusters of 32 KB) one after another, in write sizes of 32 KB, 64 KB and 4 MB. At the
@@ -49,10 +72,10 @@ same time three others listed the folder again and again and read files in it, i
 * The data had been written and was then cut off from its file: the run left 418 more clusters marked used that
   belong to nothing, and each of them holds a correct piece of the test file. 418 is three files of 97 clusters (the
   two empty ones and file 34) plus the 69 and 58 replaced clusters.
-* **Likely cause, not confirmed:** opening a file that is still being written makes the driver lose track of what it
+* **Likely cause, as written then** (confirmed later, see 0.2a2 above): opening a file that is still being written makes the driver lose track of what it
   already wrote. The earlier releases were not tested.
 
-**Until this is fixed, do not open a file on an exFAT drive while it is still being copied or saved.** This includes
+**With 0.2a1, do not open a file on an exFAT drive while it is still being copied or saved.** This includes
 programs that read new files on their own. It is not known that this avoids every case.
 
 ## Open: system halt on a real PC (added 2026-11-30)
@@ -96,7 +119,7 @@ tests were **not** run.
   The name fields came from the source for every copy, whoever made the source file. Now the new file keeps its own
   name fields and gets its own FAT chain.
 
-## Open: folder updates are not locked: files emptied or lost, and lost disk space
+## Folder updates are not locked: files emptied or lost, and lost disk space (fixed in 0.2a2)
 
 **Corrected 2026-11-30.** This section said that several writes at the same time lose disk space and that the files read
 back correctly. It is worse than that: **finished files can be left empty or disappear** (see "Folder updates are now

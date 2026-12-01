@@ -1,27 +1,23 @@
-# EXFAT.IFS 0.2a1 - user guide
+# EXFAT.IFS 0.2a2 - user guide
 
 EXFAT.IFS lets OS/2 and ArcaOS use exFAT volumes (SDXC cards, USB sticks and external disks formatted as exFAT,
 files up to 4 GB - 1; see Limits). It mounts **only exFAT**. FAT12/FAT16/FAT32 volumes are left to the normal FAT32.IFS, and the two
 drivers can be installed together.
 
-> **Alpha, with known bugs.** Tested in a VirtualBox virtual machine (ArcaOS 5.1.2) and by exchanging disks with
-> Windows 11. **On real hardware only USB write tests were run. Not tested with Linux, or as a swap or boot volume.**
+> **Alpha, with known bugs.** Tested in a VirtualBox virtual machine (ArcaOS 5.1.2, one processor) and by exchanging
+> disks with Windows 11. **0.2a2 has not run on real hardware. Not tested with Linux, or as a swap or boot volume.**
 > Keep a copy of `CONFIG.SYS` and a way to edit it at boot. **Do not use it on data you cannot lose, or on a PC that
-> must not stop.**
+> must not stop.** If you use 0.2a1, replace it: it destroys files.
 >
-> * **Files destroyed.** While one program wrote files and others listed the folder and read them, including the one
->   being written, 4 of 33 files that the writer saved without an error were wrong or empty (0.2a1, virtual machine).
->   **Until this is fixed, do not open a file that is still being copied or saved.**
-> * **System halt.** On a real PC the driver stopped the whole system (`EXFAT: No Oldest entry found!`, its disk
->   cache) during a long write test with 0.2a1. The cause is unknown; the cache code is the same in the earlier releases.
+> * **Saving a file can fail (open).** In one of three stress runs, closing a file failed with `No such file or directory`;
+>   the file was not in the folder and its space was lost. Cause unknown. Check that programs report no error when they
+>   save, and keep the original until you have checked the copy.
+> * **System halt (open).** On a real PC 0.2a1 stopped the whole system (`EXFAT: No Oldest entry found!`, its disk
+>   cache) during a long write test. The cause is unknown; the cache code has not been changed.
 > * **USB: wrong data saved.** Writing to one USB drive saved wrong data and reported success, on a real PC (0.1a1 and
 >   0.2a1) and in a virtual machine (0.1a3 and 0.2a1). That drive later refused all writes and may be faulty (not
->   proven). A second drive got 330 test files right with 0.2a1. Compare what you write with the originals.
-> * **Folder updates are not locked (open in 0.2a1).** When two changes to a folder happen at once, finished files can be
->   left empty or disappear, and disk space is lost. One writing program is enough if others read its files. (An earlier
->   version of this text said that only disk space was lost.)
-> * Releases before 0.2a1 also have the code behind the Windows-file bugs fixed in 0.2a1 (lost space after delete,
->   shorten or overwrite of such files; broken copies with `DosCopy`); they were not tested on those releases.
+>   proven). A second drive got 330 test files right with 0.2a1. Not tested with 0.2a2. Compare what you write with the
+>   originals.
 >
 > Details: `CHANGES.md`.
 
@@ -102,7 +98,7 @@ The full description of the shared options is in the upstream manual `src\doc\fa
 ## Known issues
 
 * Alpha: tested in a virtual machine, with Windows 11, and (USB writing only) on one real PC. Not tested with memory cards or readers, Linux, or as
-  swap/boot volume. With 0.2a1, only files of a few MB were tested (0.1a3: up to 3.5 GB).
+  swap/boot volume. With 0.2a1 and 0.2a2, only files of a few MB were tested (0.1a3: up to 3.5 GB).
 * The system halt, USB and parallel-write problems above.
 * After a crash or power loss the volume is flagged dirty and the driver refuses to open its files and directories
   (SYS0627). Repair with this driver's `CHKDSK` was not tested.

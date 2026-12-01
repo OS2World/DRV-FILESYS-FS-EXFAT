@@ -10,9 +10,9 @@ without exFAT support (as Arca Noae distributes it), or on its own.
 
 | Field | Details |
 |---|---|
-| Version | 0.2a1 (alpha), based on the netlabs FAT32 trunk at SVN revision 384. Seek, read and write have 32-bit entry points over the 16-bit code. Binary download: the [0.2a1 release](https://github.com/OS2World/DRV-FILESYS-FS-EXFAT/releases/tag/0.2a1). **Read the warnings below first.** |
-| Status | Loads on ArcaOS 5.1.2 (VM), formats and mounts exFAT volumes; directories, long names, copy, rename, delete, a 76 MB file and 900 files in one directory verified by MD5, CHKDSK and a host-side structure check; Windows 11 reads our volume and our driver reads what Windows wrote. Directories created by Windows (contiguous) can grow. Those tests did not read a file while it was being written; doing that destroys files (see the warnings below). Largest file: 4 GB - 1. On real hardware only USB write tests were run: wrong data on one drive; a second drive passed, but the driver then halted the PC during a long test. Not tested: Linux. |
-| Tested on | ArcaOS 5.1.2 virtual machine (VirtualBox): 512 MB virtual disk (0.1a1, 2026-11-23) and exFAT USB sticks written by Windows (0.1a2 and 0.1a3, 2026-11-24; 0.1a3: 20 GB and 57 GB partitions, files up to 3.5 GB). 0.2a1: a virtual SATA disk of about 1.9 GB holding a copy of an exFAT volume written by Windows (2026-11-30). One real ArcaOS PC with two USB flash drives: write tests only (2026-11-30). |
+| Version | 0.2a2 (alpha), based on the netlabs FAT32 trunk at SVN revision 384. Seek, read and write have 32-bit entry points over the 16-bit code. Binary download: the [0.2a2 release](https://github.com/OS2World/DRV-FILESYS-FS-EXFAT/releases/tag/0.2a2). **Read the warnings below first.** |
+| Status | Loads on ArcaOS 5.1.2 (VM), formats and mounts exFAT volumes; directories, long names, copy, rename, delete, a 76 MB file and 900 files in one directory verified by MD5, CHKDSK and a host-side structure check; Windows 11 reads our volume and our driver reads what Windows wrote. Directories created by Windows (contiguous) can grow. 0.2a2 fixes two ways files were destroyed; in one of three stress runs with it, saving a file still failed (see the warnings below). Largest file: 4 GB - 1. On real hardware only USB write tests were run: wrong data on one drive; a second drive passed, but the driver then halted the PC during a long test. Not tested: Linux. |
+| Tested on | ArcaOS 5.1.2 virtual machine (VirtualBox): 512 MB virtual disk (0.1a1, 2026-11-23) and exFAT USB sticks written by Windows (0.1a2 and 0.1a3, 2026-11-24; 0.1a3: 20 GB and 57 GB partitions, files up to 3.5 GB). 0.2a1 and 0.2a2: a virtual SATA disk of about 1.9 GB holding a copy of an exFAT volume written by Windows (2026-11-30); one processor, lazy writing off. One real ArcaOS PC with two USB flash drives: write tests only, 0.2a1 and earlier (2026-11-30). 0.2a2 has not run on real hardware. |
 | License | GNU Lesser General Public License 2.1, see [LICENSE](LICENSE) (the LGPL covers the copyright, not the exFAT patents); parts under other GPL-compatible licences are listed in `src\doc\license.txt` |
 | Authors | Henk Kelder (original FAT32.IFS, 2002 copyright given to netlabs.org), Brian Smith, KO Myung-Hun, Alfredo Fernandez Diaz, David Graser, Lars Erdmann, Valery V. Sedletski (exFAT support, FAT32.IFS 0.10); OS2World (EXFATONLY build) |
 | Original source | https://svn.netlabs.org/repos/fat32/trunk (SVN revision 384) |
@@ -20,20 +20,24 @@ without exFAT support (as Arca Noae distributes it), or on its own.
 
 ## Warnings (please read)
 
-**EXFAT.IFS is alpha software that destroys files and has stopped a PC, and it has other data and disk space bugs. Do not
-use it for data you cannot lose, or on a PC that must not stop.**
-Keep another copy of your files, and compare files you have written with the originals.
+**EXFAT.IFS is alpha software with known serious bugs. An earlier build stopped a PC. Do not use it for data you cannot
+lose, or on a PC that must not stop.**
+Keep another copy of your files, and compare files you have written with the originals. **If you use 0.2a1, replace it:
+it destroys files.**
 
-| Problem | 0.2a1 | 0.1a3 (previous release) |
+| Problem | 0.2a2 | 0.2a1 (previous release) |
 |---|---|---|
-| **Files destroyed, no error to the writer (new, 2026-11-30).** While one program wrote files and others listed the folder and read them, including the one being written, 4 of 33 files reported as written were wrong or empty on the disk. **Until this is fixed, do not open a file that is still being copied or saved.** | **open.** Seen in a virtual machine | not tested |
-| **System halt (new, 2026-11-30).** On a real PC the driver stopped the whole system with `EXFAT: No Oldest entry found!` (its disk cache) while about 1 GB of test files was being written to a USB drive. Cause unknown. | **open.** Seen once | not seen or tested; the cache code is the same |
-| **USB: wrong data saved.** Writing to **one** USB drive saved wrong data and reported success, on a real PC and in a virtual machine. That drive later began refusing all writes, so it may be faulty (not proven). A second drive passed on the real PC. **Compare what you write to USB with the originals.** | seen with the first drive. Second drive: 330 test files correct | seen with the first drive (virtual machine). Second drive: not tested |
-| **Files made by Windows: lost space.** Deleting, shortening or overwriting a file that Windows stored contiguously freed only part of its space. | fixed | not tested; same code |
-| **Copy within the drive (`DosCopy`).** The call reported success, but the new file's entry was wrong. Seen copying a file made by Windows: the copy could not be opened by its name, was recorded wrongly and space was lost. By the code, the wrong name details affect any such copy. | fixed | not tested; same code |
-| **Folder updates are not locked: finished files emptied or gone, lost space** (corrected 2026-11-30: this said that only disk space was lost). Two changes to one folder at the same time can write an old copy over new entries. In a test, two files that had been written without an error were left empty and a third disappeared. One writing program is enough if others are reading its files. | **open.** The folder code is the same | not tested |
+| **Saving a file can fail.** In one of three stress runs (one program writing, three listing and reading), closing the 115th file failed with `No such file or directory`. The file was not in the folder and its disk space was lost. The program got the error; the other 114 files were correct. Cause unknown. | **open.** Seen in 1 of 3 runs | the same error was seen |
+| **System halt.** On a real PC the driver stopped the whole system with `EXFAT: No Oldest entry found!` (its disk cache) during a long write test to a USB drive. Cause unknown; the cache code has not been changed. | **open.** Not run on a real PC | seen once |
+| **USB: wrong data saved.** Writing to **one** USB drive saved wrong data and reported success, on a real PC and in a virtual machine. That drive later began refusing all writes, so it may be faulty (not proven). A second drive passed on the real PC. **Compare what you write to USB with the originals.** | not tested; nothing was changed for it | seen with the first drive. Second drive: 330 test files correct |
+| **A file opened a second time: files destroyed.** Opening a file that was being written, or writing through two handles, cut off data already written, usually without an error. | fixed in tests | seen |
+| **Folder updates not locked: finished files emptied or gone, lost space.** Two changes to one folder at the same time could write an old copy over new entries. | fixed in tests | the folder code allows it |
+| **Files made by Windows: lost space** after delete, shorten or overwrite. | fixed (see the note below) | fixed |
+| **Copy within the drive (`DosCopy`)** made a wrong entry for the new file. | fixed | fixed |
 
-A fix for the last one is being tested and is not in any release yet. Details of all six: [doc/CHANGES.md](doc/CHANGES.md).
+With 0.2a2 as released, the tests on files made by Windows were not repeated. Reading the code also shows other places
+where two requests might interfere while disk space is allocated; they have not been examined or tested. Details:
+[doc/CHANGES.md](doc/CHANGES.md). Earlier releases: see their release pages.
 
 ## Legal note (please read)
 
